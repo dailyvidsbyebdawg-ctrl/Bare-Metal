@@ -74,7 +74,7 @@ const partsOf = q => [q.case, q.board, q.cpu, q.cooler, ...q.ram, ...q.gpu, q.ps
 /* ---------- airflow ---------- */
 const flowOf = b => { const c = P[b.case.id], tight = c.fr === 'solid' || c.fr === 'glass'; return c.cfm0 + (b.fan || []).reduce((a, x) => { const p = P[x.id]; return a + p.cfm * (tight ? clamp(.7 + .07 * p.mm, .7, 1.05) : 1); }, 0); };
 const airOf = b => { const c = P[b.case.id]; return c.air * clamp(Math.pow((Math.max(90 * (c.cfm0 ? 0 : 1), c.cfm0) + 25) / (flowOf(b) + 25), .28), .6, 1.6); };
-const noiseOf = m => { if (m.sys) return 78; const l = loadOf(m), b = m.parts, d = [P[b.cooler.id].dba - 6 + 6 * l - 1.5 * timK(b), ...P[b.case.id].inc.map(() => 24), ...(b.fan || []).map(x => P[x.id].dba), ...b.gpu.map(x => P[x.id].passive ? 0 : 24 + 14 * l + (P[x.id].db || 0))]; if (P[b.case.id].shape === 'server') d.push(68); return 10 * lg(d.reduce((a, x) => a + 10 ** (x / 10), 0)); };
+const noiseOf = m => { if (m.sys) return 78; const l = loadOf(m), b = m.parts, d = [P[b.cooler.id].dba - 6 + 6 * l - 1.5 * timK(b), ...P[b.case.id].inc.map(() => 24), ...(b.fan || []).map(x => P[x.id].dba), ...b.gpu.map(x => P[x.id].passive ? 0 : 24 + 14 * l + (P[x.id].db || 0) + (x.sick && x.sick.k === 'rattle' ? 7 + 5 * x.sick.s : 0)), ...(b.cooler.sick ? [38 + 6 * b.cooler.sick.s] : [])]; if (P[b.case.id].shape === 'server') d.push(68); return 10 * lg(d.reduce((a, x) => a + 10 ** (x / 10), 0)); };
 
 /* ---------- machines ---------- */
 const gpusOf = m => m.sys ? Array(P[m.sys].n).fill(0) : m.parts.gpu.map(g => P[g.id]);
@@ -92,24 +92,42 @@ const headroom = (m, T) => m.sys ? { core: 99, mem: 99 } : m.parts.gpu.reduce((a
 const unstable = (m, T) => { const h = headroom(m, T); return { core: Math.max(0, (m.oc || 0) - h.core), mem: Math.max(0, (m.mem || 0) - h.mem) }; };
 const chipGrade = x => { const l = lotto(x, 1); return l > .9 ? 'S' : l > .68 ? 'A' : l > .36 ? 'B' : l > .12 ? 'C' : 'D'; };
 function gpuTemp(m, full) { return gpuTemp0(m, full) + (typeof airAt === 'function' && (full ? m.id && m.on : running(m)) ? airAt(m) : 0); }
+// how much heat each kind of card cooler was built for, in watts
+const CARDW = { mini: 95, blower: 175, dual: 195, pro: 235, server: 290, triple: 330, fe: 430 };
+const heatK = p => clamp(.62 + .38 * p.tdp / (p.look ? [0, 115, 215, 350][p.look.fans] || 210 : CARDW[p.style] || 230), .7, 1.32);
 function gpuTemp0(m, full) {
   if (m.sys) return S.room + (P[m.sys].liquid ? 34 : 44) * tuneOf(m).p * (full ? 1 : clamp(loadOf(m) + .15, .25, 1));
   const c = P[m.parts.case.id], g = m.parts.gpu, load = full ? 1 : m.on ? loadOf(m) : 0, air = airOf(m.parts);
   const hot = g.some(x => P[x.id].passive) && c.shape !== 'server' ? 26 : 0;
   const wear = g.reduce((a, x) => a + pasteWear(x), 0) / g.length;
-  return S.room + (6 + (44 + hot + wear * 8 + m.dust * 12) * tuneOf(m).p * air * g.reduce((a, x) => a + (P[x.id].cool || 1), 0) / g.length * (1 + .05 * (g.length - 1))) * load + (S.catOn === m.id ? 2 : 0) - (S.crew && hasPerk('cable') ? 2 : 0);
+  const rise = 44 * g.reduce((a, x) => a + heatK(P[x.id]), 0) / g.length, rat = Math.max(0, ...g.map(x => x.sick && x.sick.k === 'rattle' ? 5 + 9 * x.sick.s : 0));
+  return S.room + rat * load + (6 + (rise + hot + wear * 8 + m.dust * 12) * tuneOf(m).p * air * g.reduce((a, x) => a + (P[x.id].cool || 1), 0) / g.length * (1 + .05 * (g.length - 1))) * load + (S.catOn === m.id ? 2 : 0) - (S.crew && hasPerk('cable') ? 2 : 0);
 }
 const loadOf = m => loadPlan(m).load;
+function wattsDc(m, l = loadOf(m), lim = tuneOf(m).p) { const cpu = P[m.parts.cpu.id].tdp, g = m.parts.gpu.reduce((a, x) => a + P[x.id].tdp, 0); return 45 + cpu * (.15 + .4 * l) + g * (.06 + .94 * l * lim) + m.parts.ram.length * 4 + (m.parts.fan || []).reduce((a, x) => a + P[x.id].rpm / 1000 * 1.2, 0); }
 function wattsOf(m, peak) {
   const l = peak ? 1 : loadOf(m), lim = peak ? Math.max(1, tuneOf(m).p) : tuneOf(m).p;
   if (m.sys) return P[m.sys].tdp * (.15 + .85 * l * lim);
-  const cpu = P[m.parts.cpu.id].tdp, g = m.parts.gpu.reduce((a, x) => a + P[x.id].tdp, 0);
-  const dc = 45 + cpu * (.15 + .4 * l) + g * (.06 + .94 * l * lim) + m.parts.ram.length * 4 + (m.parts.fan || []).reduce((a, x) => a + P[x.id].rpm / 1000 * 1.2, 0);
-  return dc / P[m.parts.psu.id].eff;
+  const dc = wattsDc(m, l, lim);
+  return dc / psuEff(P[m.parts.psu.id], dc);
 }
+// rated efficiency is at half load. It sags a little when it's flat out and more when it's barely working
+const psuEff = (p, dc) => { const r = dc / p.w; return p.eff - (r > .5 ? .03 * ((r - .5) / .5) ** 2 : .022 * ((.5 - r) / .3) ** 2); };
+const psuLoad = m => m.sys ? 0 : wattsDc(m) / P[m.parts.psu.id].w;
 const peakDraw = parts => 60 + (parts.cpu ? P[parts.cpu.id].tdp : 0) + parts.gpu.reduce((a, x) => a + P[x.id].tdp, 0);
 function throttle(m) { const t = gpuTemp(m); return t > 83 ? clamp(1 - (t - 83) * .035, .3, 1) : 1; }
-const PCIE = { 3: .9, 4: .95, 5: .98 };
+// answering people mostly means streaming the whole model out of memory for every word, so bandwidth counts most
+const srvSpeed = p => Math.pow(p.spd, .3) * Math.pow(p.bw / 192.2, .7);
+/* ---------- PCIe: how many lanes each card really gets ---------- */
+const PCGB = { 1: .25, 2: .5, 3: 1, 4: 2, 5: 4 }; // GB/s for one lane
+function lanesOf(bd, cpu, n) {
+  if (bd.slots >= 8) return Array(n).fill(16); // server boards with a switch or two CPUs behind the slots
+  if (cpu.lanes <= 28) return (/^[ABH]/.test(bd.chip) || bd.id === 'z790p' ? [16, 4, 4, 4] : [8, 8, 4, 4]).slice(0, n).map((x, i) => n < 2 ? 16 : x); // desktop CPUs have 16 lanes for cards. Cheap boards hang the second slot off the chipset
+  const L = Array(n).fill(16); let i = n - 1, t = n * 16; while (t > cpu.lanes && i >= 0) { L[i] = 8; t -= 8; i--; } return L;
+}
+function linksOf(b) { const bd = P[b.board.id], cpu = P[b.cpu.id]; return lanesOf(bd, cpu, b.gpu.length).map((n, i) => { const p = P[b.gpu[i].id], [g, x] = String(p.pcie).split(' x'), l = Math.min(n, +x || 16), gen = Math.min(bd.pcie, Math.floor(+g) || 3); return { l, gen, gb: l * PCGB[gen], need: p.spd }; }); }
+// cards training together swap results after every step, so the slowest link holds everyone up. Faster cards need faster links
+const linkF = b => { if (!b.gpu.length) return 1; const L = linksOf(b), w = Math.max(...L.map(x => x.need / x.gb)); return 1 / (1 + w * (L.length > 1 ? .13 : .015)); };
 const vendor = b => b === 'NVIDIA' ? 1 : has('rocm') ? .95 : .6;
 const bwOf = m => m.sys ? P[m.sys].bw : m.parts.gpu.reduce((a, x) => a + P[x.id].bw, 0);
 // Training leans on compute. Serving leans on compute and memory bandwidth together.
@@ -120,18 +138,19 @@ function machineSpeed(m) {
 const rawSpeed = m => m.parts && !m.id ? rawSpeed0(m) : memo('r' + m.id, () => rawSpeed0(m));
 function rawSpeed0(m) {
   let raw = 0, srv = 0, f = 1; const notes = [];
-  if (m.sys) { const p = P[m.sys]; raw = p.spd * vendor(p.brand); srv = Math.sqrt(p.spd * p.bw / 192.2) * vendor(p.brand); }
+  if (m.sys) { const p = P[m.sys]; raw = p.spd * vendor(p.brand); srv = srvSpeed(p) * vendor(p.brand); }
   else {
     const g = m.parts.gpu, bd = P[m.parts.board.id], cpu = P[m.parts.cpu.id], st = P[m.parts.storage.id];
-    for (const x of g) { const p = P[x.id], v = vendor(p.brand); raw += p.spd * v; srv += Math.sqrt(p.spd * p.bw / 192.2) * v; }
+    if (m.parts.storage.sick) { f *= 1 - .22 * m.parts.storage.sick.s; notes.push('The drive is retrying bad reads, so everything waits on it'); }
+    for (const x of g) { const p = P[x.id], v = vendor(p.brand); raw += p.spd * v; srv += srvSpeed(p) * v; }
     if (!has('rocm') && g.some(x => P[x.id].brand !== 'NVIDIA')) notes.push('Immature drivers: 60% speed until you research the ROCm port');
     if (cpu.cores < g.length * 3) { f *= .85; notes.push(`CPU can’t feed the GPUs: ${cpu.cores} cores for ${g.length} card${g.length > 1 ? 's' : ''}, 3 each is the target`); }
-    if (coolW(m.parts) < cpu.tdp) { f *= .8; notes.push(`CPU is throttling: the cooler handles ${Math.round(coolW(m.parts))} W and the chip makes ${cpu.tdp} W`); } f *= 1 + .015 * timK(m.parts);
+    { const T = cpuHot(m), k = cpuSlow(T); if (k < .995) { f *= k; notes.push(`CPU hits ${Math.round(Math.min(T, 100))}°C and slows down ${Math.max(1, Math.round((1 - k) * 100))}%. ${P[m.parts.cooler.id].w < cpu.tdp ? 'It needs a bigger cooler' : 'More airflow, less dust or better paste would help'}`); } } f *= 1 + .015 * timK(m.parts);
     const ram = m.parts.ram.reduce((a, r) => a + P[r.id].gb, 0), ch = Math.min(bd.ch, cpu.ch);
     if (ram < vramOf(m)) { f *= .88; notes.push(`System RAM (${ram} GB) is below VRAM (${vramOf(m)} GB): slow checkpoint loads`); }
     if (m.parts.ram.length < Math.min(ch, 4)) { f *= .97; notes.push(`Only ${m.parts.ram.length} of ${ch} memory channels filled`); }
     if (st.rd < 300 && raw > 2) { f *= .88; notes.push(`Hard drive reads at ${st.rd} MB/s, so the GPUs wait on data`); } else if (st.rd < 1000 && raw > 12) { f *= .93; notes.push(`SATA drive reads at ${st.rd} MB/s. NVMe would keep up`); }
-    if (g.length > 1) f *= PCIE[bd.pcie];
+    { const lf = linkF(m.parts); f *= lf; if (g.length > 1) { srv /= lf ** .6; const L = linksOf(m.parts), lo = L.reduce((a, x) => x.gb < a.gb ? x : a); if (lf < .93) notes.push(`${L.filter(x => x.gb === lo.gb).length > 1 ? 'Each card only gets' : 'One card only gets'} ${lo.l} PCIe lanes on this board, which costs ${Math.round((1 - lf) * 100)}% when they work together`); } }
   }
   f *= has('flash') ? 1.25 : 1;
   return { s: raw * f, srv: srv * f * (has('batching') ? 1.4 : 1) * (has('spec') ? 1.45 : 1), notes };
@@ -150,12 +169,14 @@ function pool(ms, need, id) {
 /* ---------- thermal paste on the CPU ---------- */
 // cooler.tim = { k: which paste, q: how well it went on }. No tim means a plain factory job, which counts as 0.
 const timK = b => { const t = b && b.cooler && b.cooler.tim; return t && P[t.k] ? P[t.k].r * t.q - (1 - t.q) * 1.5 : 0; };
-const coolW = b => P[b.cooler.id].w * (1 + .07 * timK(b)); // a better joint lets the same cooler carry more
 const cpuSize = c => ['sTR4', 'sTRX4', 'sWRX8', 'sTR5', 'SP3', 'SP5', 'LGA4677', 'LGA3647'].includes(c.socket) ? 2 : /^LGA(115|1200)/.test(c.socket) ? 0 : 1;
 const pasteUse = (c, k) => [.17, .22, 1.1][cpuSize(c)] * (P[k].lm ? .5 : 1); // grams, from the makers' own "applications per tube"
 const tubeLeft = x => x.id === 'packet' ? Infinity : x.g ?? P[x.id].g, tubes = () => S.inv.filter(x => P[x.id] && P[x.id].kind === 'paste' && tubeLeft(x) > .04), PACKET = { uid: 0, id: 'packet', wear: 0 };
 function useTube(x, g) { if (x.id === 'packet') return; x.g = +Math.max(0, tubeLeft(x) - g).toFixed(3); if (x.g <= .04) S.inv = S.inv.filter(q => q !== x); }
-function cpuTemp(m, full) { if (m.sys) return 0; const b = m.parts, c = P[b.cpu.id], l = full ? 1 : m.on ? .22 + .78 * loadOf(m) : 0; return Math.min(100, S.room + (5 + 7 * airOf(b) + c.tdp / P[b.cooler.id].w * 42 + (m.dust || 0) * 8 - timK(b) * (3 + c.tdp * .025)) * l); }
+// chips slow themselves down bit by bit past 90°C instead of dying
+const cpuSlow = T => clamp(1 - Math.max(0, T - 90) * .011, .5, 1), cpuHot = m => cpuHeat(m, 1);
+const cpuTemp = (m, full) => Math.min(100, cpuHeat(m, full));
+function cpuHeat(m, full) { if (m.sys) return 0; const b = m.parts, c = P[b.cpu.id], l = full ? 1 : m.on ? .22 + .78 * loadOf(m) : 0; return (S.room + (b.cooler.sick ? 6 + 12 * b.cooler.sick.s : 0) + (5 + 7 * airOf(b) + c.tdp / P[b.cooler.id].w * 42 + (m.dust || 0) * 8 - timK(b) * (3 + c.tdp * .025)) * l); }
 const emptyBuild = () => ({ case: null, board: null, cpu: null, cooler: null, ram: [], gpu: [], psu: null, storage: null, fan: [] });
 // returns '' when the part physically fits, otherwise the reason
 function fitError(b, it) {
@@ -186,7 +207,7 @@ function post(b) {
   const all = [b.psu, b.board, b.cpu, ...b.ram, ...b.gpu, b.storage, b.cooler, ...(b.fan || [])];
   const bad = all.find(x => x.dud || x.dead);
   if (bad) {
-    bad.dead = true; bad.dud = false;
+    bad.dead = true; bad.dud = false; delete bad.sick;
     const k = P[bad.id].kind;
     const led = { psu: '', board: '00', cpu: '00', ram: '55', gpu: 'd6', storage: 'A2', cooler: 'E1', fan: 'E2' }[k];
     const sym = { psu: 'Nothing. Not even a fan twitch.', board: 'Lights come on, then the board sits there dead.', cpu: 'CPU debug light stays red.', ram: 'Three long beeps. Memory not detected.', gpu: 'It boots to a black screen with the VGA light on.', storage: 'Reaches the BIOS, but no drive shows up.', cooler: 'CPU fan error, instant shutdown.', fan: 'It runs, but one case fan just sits there.' }[k];
@@ -197,6 +218,7 @@ function post(b) {
   const m = { parts: b, limit: 1, dust: 0, jobs: noJobs(), on: true };
   const warn = machineSpeed(m).notes.filter(n => !n.startsWith('GPUs at'));
   if (b.gpu.some(g => P[g.id].passive) && P[b.case.id].shape !== 'server') warn.push('This card has no fans. Without a server chassis pushing air through it, it will run about 25°C hotter.');
+  if (need / w > .88) warn.push(`The power supply is nearly maxed out. It’ll waste more power, run hot and wear out sooner`);
   if (airOf(b) > 1.3) warn.push('Almost no airflow in this case. Add a case fan or two, or the GPUs will cook');
   return { ok: true, led: 'AA', msg: `POST code AA. ${vramOf(m)} GB of VRAM online, ${need} W at full tilt.`, warn };
 }
@@ -437,28 +459,19 @@ function finishRun() {
 }
 /* ---------- serving ---------- */
 const serveVram = m => m.d.N * QUANT[m.quant].b * 1.15 + .4;
-const serveNeed = m => .5 * Math.pow(m.d.N / .1, .9) * (m.d.arch === 'moe' ? .5 : 1) * (m.tier === 0 ? 1.5 : m.tier === 2 ? .6 : 1);
-const TIERS = [{ name: 'Cheap', v: .85, d: .8 }, { name: 'Standard', v: 1, d: 1 }, { name: 'Premium', v: 1.15, d: 1.6 }];
+const TIERS = [{ name: 'Cheap', x: .7, d: .8 }, { name: 'Fair', x: 1, d: 1 }, { name: 'Premium', x: 1.45, d: 1.6 }]; // x = next to a normal price, d = how fast people move on
 const baseDemand = q => 48 * Math.pow(10, (q - 20) / 19.5);
 // rivals close to your score take customers when they're ahead and lose them when you are
 const twistMult = m => { if (twist('shelf')) return .8; if (!twist('race') || !S.riv) return 1; let x = 1; for (const r of S.riv.r) if (Math.abs(r.s - m.q) < 12) x += r.s > m.q ? -.06 : .06; return clamp(x, .7, 1.3); };
-const demandOf = m => baseDemand(m.q + QUANT[m.quant].q) * NICHES[m.d.niche].mult * TIERS[m.tier].v * Math.max(.3, 1 - (twist('fame') ? .024 : .012) * TIERS[m.tier].d * (S.day - (m.live || S.day))) * S.hype * (S.fx.viral > S.day ? 1.8 : 1) * (S.fx.slump > S.day ? .6 : 1) * (typeof folkMult === 'function' ? folkMult(m) : 1) * twistMult(m);
-function serveInfo(m) {
-  const need = serveVram(m), p = pool(poolOf('serve', m.id), need, m.id);
-  const cap = p.vram >= need ? clamp(p.s / serveNeed(m), 0, 1) : 0, dem = demandOf(m);
-  return { p, need, cap, dem, inc: dem * cap, why: !p.n ? 'No machine is serving it' : p.vram < need ? `Needs ${fmtGB(need)} of VRAM to load` : cap < .99 ? `Servers cover ${Math.round(cap * 100)}% of demand` : 'Meeting all demand' };
-}
-function deploy(m) { S.live[m.d.niche] = m.id; if (!m.live) { m.live = S.day; S.hype = clamp(S.hype + (m.q > (S.stat.lastBest || 0) ? .1 : .02), .6, 1.8); S.stat.lastBest = Math.max(S.stat.lastBest || 0, m.q);
-  if (m.risk && Math.random() < m.risk) S.fx.suit = S.day + rnd(1, 3); } S.done.deploy = 1;
-  const L = Object.values(S.live); for (const x of S.machines) x.jobs.serve = [...new Set(x.jobs.serve.map(id => L.includes(id) ? id : m.id))]; bump(); if (typeof rivCheck === 'function') rivCheck(); }
-const liveModels = () => Object.values(S.live).map(id => S.models.find(m => m.id === id)).filter(Boolean);
+// what a fully served crowd would pay for it at a fair price, per day
+const demandOf = m => m.id ? memo('dm' + m.id + '_' + m.live + m.quant + m.q + m.d.niche, () => demand0(m)) : demand0(m), demand0 = m => baseDemand(m.q + QUANT[m.quant].q) * NICHES[m.d.niche].mult * Math.max(.3, 1 - (twist('fame') ? .024 : .012) * TIERS[tierOf()].d * (S.day - (m.live || S.day))) * S.hype * (S.fx.viral > S.day ? 1.8 : 1) * (S.fx.slump > S.day ? .6 : 1) * (typeof folkMult === 'function' ? folkMult(m) : 1) * twistMult(m);
 const modelById = id => S.models.find(m => m.id === id);
 
 /* ---------- money per day ---------- */
 function flows() {
   const o = { serve: 0, rent: 0, bill: 0, lease: place().rent, staff: (S.tech_staff ? staffCost() : 0) + (S.crew ? crewPay() : 0), load: 0, heat: 0 };
   if (!dark()) {
-    for (const m of liveModels()) o.serve += serveInfo(m).inc;
+    o.serve = bizRev();
     for (const m of S.machines) if (running(m) && m.jobs.rent) o.rent += machineSpeed(m).s * .9 * jobEff(m, 'rent') * (S.crew && hasPerk('tidy') ? 1.05 : 1);
   }
   const kw = S.machines.reduce((a, m) => a + (running(m) ? wattsOf(m) / 1000 : 0), 0);
@@ -479,7 +492,7 @@ function tick(dt) {
   const hr = S.day % 1, hot = S.fx.heat > S.day ? 11 : 0;
   S.out = 17 + (twist('sun') ? 7 : 0) + 6 * Math.sin((hr - .35) * 6.283) + 5 * Math.sin(S.day / 9) + hot;
   const f = flows(); S.cash += f.net * dt; S.today += f.net * dt; S.stat.earned += Math.max(0, f.serve + f.rent) * dt;
-  for (const m of liveModels()) m.earned += serveInfo(m).inc * dt;
+  for (const m of liveModels()) m.earned = (m.earned || 0) + serveInfo(m).inc * dt; bizTick(dt);
   // heat
   const ac = dark() ? 0 : Math.min(acMax(), coolNeed(f.heat));
   const eq = Math.max(19, S.out + (f.heat - ac) * 1000 / condNow());
@@ -502,25 +515,61 @@ function tickMachine(m, dt) {
     const u = unstable(m, t); if (u.mem > 0 && S.run && !S.run.paused && m.jobs.train) S.run.health = Math.max(.3, S.run.health - dt * .05 * u.mem);
     if (u.core > 0 && Math.random() < dt * .45 * Math.pow(u.core, 1.3)) { m.crash = S.day + .05; m.oc = 0; m.uv = 0; if (S.run && m.jobs.train) S.run.t = Math.max(0, S.run.t - .015); bump(); emit('bad', `${m.name} froze and is rebooting. The driver threw out your tuning.`); return; }
   }
-  if (m.sys) { if (Math.random() < dt * (.004 + (t > 88 ? .1 : 0))) { m.broken = 'A module failed'; emit('bad', `${m.name} dropped offline. Service call needed.`); } return; }
-  for (const x of [...m.parts.gpu, m.parts.psu, m.parts.storage, ...m.parts.ram]) {
-    x.wear = Math.min(1, x.wear + dt * .0012);
+  if (m.sys) { if (m.sick) { m.sick.s += dt / m.sick.d; if (m.sick.s >= 1) { m.sick = null; m.broken = 'A module failed'; emit('bad', `${m.name} dropped offline. Service call needed.`, 'rig:' + m.id); } } else if (Math.random() < dt * (.0045 + (t > 88 ? .1 : 0))) { m.sick = { k: 'ecc', s: .02, d: rnd(3, 6), t: S.day }; emit('warn', `${m.name} is logging memory errors. Service it soon and it won’t go down.`, 'rig:' + m.id); } return; }
+  const load = loadOf(m), flat = psuLoad(m) > .88;
+  for (const x of [...m.parts.gpu, m.parts.psu, m.parts.storage, ...m.parts.ram, m.parts.cooler]) {
+    x.wear = Math.min(1, x.wear + dt * .0012 * (flat && x === m.parts.psu ? 3 : 1));
+    if (x.sick) { if (sickTick(m, x, dt, load, t)) return; continue; }
     const k = P[x.id].kind === 'gpu' ? 1 : .35;
-    if (Math.random() < dt * k * (x.paste !== undefined ? .7 : 1) * (.0005 + x.wear * x.wear * .004 + (t > 90 ? (t - 90) * .02 : 0))) { x.dead = true; m.broken = `${P[x.id].name} died`; emit('bad', `${m.name} crashed. Its ${P[x.id].name} is dead.`); return; }
+    if (Math.random() < dt * k * 1.15 * (x.paste !== undefined ? .7 : 1) * (x === m.parts.psu && flat ? 2.5 : 1) * (S.day < 4 ? 0 : .0006 + x.wear * x.wear * .011 + (t > 90 ? (t - 90) * .02 : 0))) sicken(m, x);
   }
 }
+/* ---------- parts tell you before they go ---------- */
+// x.sick = { k: what's wrong, s: how far along (1 = dead), d: days it would last at full load, t: when it started }
+// each: [what you notice, what it means, how to fix it in place (label, share of the part's price, chance it works), what it does meanwhile]
+const SICK = {
+  rattle: { k: 'gpu', n: 'fan is rattling', t: 'A fan bearing is going. It runs hotter and louder until the fan stops.', fix: ['Fit a new fan', .06, 1], fx: 'Hotter and louder' },
+  art: { k: 'gpu', n: 'is drawing colored squares', t: 'The memory chips are failing. It will crash now and then, and one day it won’t come back.', fx: 'Random crashes' },
+  sag: { k: 'psu', n: 'is sagging under load', t: 'The voltage dips when the PC works hard, so it restarts by itself.', fx: 'Random restarts' },
+  slow: { k: 'storage', n: 'is retrying bad reads', t: 'Bad blocks are spreading. Everything waits on the drive while it tries again.', fx: 'Slower loading' },
+  err: { k: 'ram', n: 'is throwing errors', t: 'Sometimes it’s just dust in the slot. Sometimes the stick is dying. Errors also spoil training runs.', fix: ['Take it out and reseat it', 0, .6], fx: 'Hurts training runs' },
+  grind: { k: 'cooler', n: 'is grinding', t: 'The CPU cooler’s fan or pump is wearing out, so the CPU gets hotter.', fix: ['Fit a new fan', .2, 1], fx: 'Hotter CPU' },
+};
+const sickOf = m => m.sys ? m.sick ? [m] : [] : partsOf(m.parts).filter(x => x.sick && !x.dead);
+function sicken(m, x) {
+  const p = P[x.id], k = { gpu: p.passive || Math.random() < .45 ? 'art' : 'rattle', psu: 'sag', storage: 'slow', ram: 'err', cooler: 'grind' }[p.kind]; if (!k) return;
+  x.sick = { k, s: .02, d: rnd(2.6, 5.5), t: S.day }; bump(); emit('warn', `${m.name}: the ${p.name} ${SICK[k].n}. You have a few days to deal with it.`, 'rig:' + m.id);
+}
+// returns 1 when the machine stops
+function sickTick(m, x, dt, load, t) {
+  const q = x.sick, p = P[x.id]; q.s += dt / q.d * (.25 + .75 * load * tuneOf(m).p) * (t > 86 ? 1.6 : 1);
+  if (q.s > .75 && !q.w) { q.w = 1; emit('warn', `${m.name}: the ${p.name} is about to give out.`, 'rig:' + m.id); }
+  if (q.s >= 1) { delete x.sick; if (q.k === 'grind') { x.wear = 1; } x.dead = true; m.broken = `${p.name} died`; emit('bad', `${m.name} crashed. Its ${p.name} is dead.`, 'rig:' + m.id); bump(); return 1; }
+  if ((q.k === 'art' || q.k === 'sag') && load > .3 && Math.random() < dt * (.25 + 1.6 * q.s)) { m.crash = S.day + .03; if (S.run && m.jobs.train) S.run.t = Math.max(0, S.run.t - .01); bump(); emit('log', `${m.name} restarted by itself. It’s the ${p.name}.`); return 1; }
+  if (q.k === 'err' && S.run && !S.run.paused && m.jobs.train) S.run.health = Math.max(.3, S.run.health - dt * .05 * q.s); return 0;
+}
+const mendCost = x => { const F = x.sys ? 0 : SICK[x.sick.k].fix; return x.sys ? Math.round(P[x.sys].neu * .005) : F ? Math.round(Math.max(F[1] ? 6 : 0, (P[x.id].used || P[x.id].neu) * F[1])) : 0; };
+// fix it where it stands: '' when it worked, or what went wrong
+function mendPart(m, x) {
+  if (x.sys) { const c = mendCost(x); if (S.cash < c) return 'Not enough cash.'; S.cash -= c; x.sick = null; bump(); return ''; }
+  const F = SICK[x.sick.k].fix, c = mendCost(x); if (!F) return 'That can’t be fixed. It has to be swapped.'; if (S.cash < c) return 'Not enough cash.'; S.cash -= c; S.stat.mended = (S.stat.mended || 0) + 1;
+  if (Math.random() < F[2] && !x.sick.no) { delete x.sick; x.wear = Math.max(0, x.wear - .1); bump(); return ''; } x.sick.no = 1; bump(); return 'Still throwing errors. This stick really is dying, so swap it when you can.';
+}
+// under warranty, the shop swaps it for free
+function warrSwap(m, x) { delete x.sick; delete x.paste; delete x.tim; x.dead = false; x.wear = 0; m.crash = Math.max(m.crash || 0, S.day + .08); bump(); }
 const repairCost = m => m.sys ? Math.round(P[m.sys].neu * .012) : 0;
 function dawn() {
   S.lastDay = Math.floor(S.day); S.hist.push(Math.round(S.today)); if (S.hist.length > 30) S.hist.shift();
   S.today = 0; S.hype += (1 - S.hype) * .04; refreshListings();
   if (S.tech_staff) for (const m of S.machines) if (m.broken) {
     if (m.sys) { S.cash -= repairCost(m); m.broken = ''; }
-    else { let ok = true; for (const x of [...m.parts.gpu, m.parts.psu, m.parts.storage, ...m.parts.ram]) if (x.dead) { const c = x.warranty > S.day ? 0 : P[x.id].neu || P[x.id].used * 1.2; if (S.cash > c) { S.cash -= c; x.dead = false; x.wear = .02; } else ok = false; } if (ok) { m.broken = ''; emit('info', `Your tech repaired ${m.name} overnight.`); } }
+    else { let ok = true; for (const x of [...m.parts.gpu, m.parts.psu, m.parts.storage, ...m.parts.ram, m.parts.cooler]) if (x.dead) { const c = x.warranty > S.day ? 0 : P[x.id].neu || P[x.id].used * 1.2; if (S.cash > c) { S.cash -= c; x.dead = false; x.wear = .02; } else ok = false; } if (ok) { m.broken = ''; emit('info', `Your tech repaired ${m.name} overnight.`); } }
   }
   if (S.fx.suit && S.day > S.fx.suit) { S.fx.suit = 0; const f = Math.round(Math.max(200, S.cash * .18)); S.cash -= f; S.hype *= .85; emit('bad', `A publisher’s lawyers noticed the ebook torrent. You settle for $${f.toLocaleString()}.`); }
+  if (S.tech_staff || (S.crew && crewOn('fix'))) for (const m of S.machines) for (const x of sickOf(m)) { if (x.sys) { if (S.cash > mendCost(x)) mendPart(m, x); continue; } const fixable = SICK[x.sick.k].fix && !x.sick.no; if (x.warranty > S.day) warrSwap(m, x); else if (fixable) mendPart(m, x); else if (x.sick.s > .45) { const c = P[x.id].neu || P[x.id].used * 1.2; if (S.cash > c * 3) { S.cash -= c; warrSwap(m, x); if (S.crew) clog(`Swapped the ${P[x.id].name} in ${m.name} before it died.`, (crewL('fix')[0] || {}).id); } } }
   if (S.crew) crewDawn(); if (typeof dawnPets === 'function') dawnPets(); if (typeof folksDawn === 'function') folksDawn(); 
   if (!S.cat && S.day > (S.stat.runs && S.place < 1 && !S.loop ? 6.5 : 3) && (S.stat.runs || S.day > 10) && S.day > (S.catNo || 0) && !S.catAsk) { S.catAsk = 1; emit('info', 'Something is meowing outside your front door. Check your messages.'); }
-  newContracts();
+  bizDawn(); newContracts();
   if (S.day > S.nextEvent) { S.nextEvent = S.day + rnd(3, 6); worldEvent(); }
 }
 function worldEvent() {
@@ -614,6 +663,7 @@ const GOALS = [
   ['Your order is on its way. Grab the package by the door when it lands.', () => S.done.collect || S.machines.some(m => !m.desk)],
   ['Build your first rig at the workbench.', () => S.machines.some(m => !m.desk) || S.place > 0],
   ['Spend insight on Mixed precision in Research.', () => has('fp16')],
+  ['You have enough subscribers for your own app. Open it and give it a name.', () => !S.biz || S.biz.stage < 2 || S.biz.named || S.place > 1],
   ['Get a model to score 24.', () => S.stat.best > 24],
   ['Deliver a model for a contract.', () => S.stat.contracts || S.place > 1],
   ['Save $3,200 and rent the flat with a spare room.', () => S.place >= 1],

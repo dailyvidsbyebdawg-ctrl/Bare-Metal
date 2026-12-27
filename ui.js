@@ -63,11 +63,11 @@ const fitTag = p => { const t = p.kind === 'sys' ? '' : matchTag(p); return !t ?
 /* ---------- router ---------- */
 // web = opens in the computer's browser, studio = the AI Studio program, rigs = Rig Manager; everything else is a phone app
 const SITES = { ubay: ['uBay', 'ubay.com', 'U'], hub: ['Micro Hub', 'microhub.com', 'M'], bazaar: ['DataBazaar', 'databazaar.org', 'D'], arena: ['ModelArena', 'modelarena.net', 'A'], nestly: ['Nestly', 'nestly.homes', 'N'] };
-const STUDIO = { design: 'Design', run: 'Training', models: 'Models', custs: 'Users', research: 'Research' };
+const STUDIO = { design: 'Design', run: 'Training', models: 'Models', biz: 'App', research: 'Research' };
 const OLD = { lab: () => S.run ? 'run' : 'design', tech: () => 'research', fac: () => 'power', data: () => 'bazaar', store: () => 'hub', rank: () => 'arena', inv: () => 'parts', gigs: () => 'msgs', deal: () => 'msgs', set: () => 'settings', move: () => 'nestly' };
 const VIEWS = {}; // filled in by web.js, studio.js and phone.js: name -> { t: title, v: arg => html, site, live }
 const BOX = ['rig', 'rack', 'tune', 'tank', 'fishes', 'fstore', 'cat', 'catshop', 'trick', 'catplay', 'breed', 'fshow', 'fix', 'look']; // a machine's own menu, opened by walking up to it
-const PC_ONLY = ['stem', 'game', 'mypc', 'play', 'desktop', 'design', 'research', 'bazaar', 'arena', 'hub'], LABPG = ['model', 'grow', 'talk', 'launch', 'launchlive'];
+const PC_ONLY = ['stem', 'game', 'mypc', 'play', 'desktop', 'design', 'research', 'bazaar', 'arena', 'hub'], LABPG = ['model', 'grow', 'talk', 'launch', 'launchlive'], BIZPG = ['bizplan', 'bizapi', 'bizup', 'custs'];
 const siteOf = k => k === 'part' && UI.dev === 'pc' ? 'hub' : VIEWS[k].site || (SITES[k] ? k : null);
 function openPanel(k, arg = null, dev, keep) {
   if (OLD[k]) k = OLD[k](); if (k === 'home' && UI.dev === 'pc') k = 'desktop'; if (k === 'desktop' && UI.dev === 'phone') k = 'home';
@@ -84,7 +84,7 @@ const isWide = () => SCR.w > 820 && SCR.h > 500, isLand = () => SCR.h <= 500 && 
 const spdIn = () => speed ? speed + 'x' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 5v14M15.500 5v14" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
 const spdBtn = () => `<button class="spd ${speed ? '' : 'off'}" data-a="speed" aria-label="Game speed, ${speed ? speed + ' times' : 'paused'}">${spdIn()}</button>`;
 function chrome() {
-  const k = UI.cur, site = siteOf(k), st = STUDIO[k] || LABPG.includes(k), stem = ['stem', 'game', 'mypc', 'play'].includes(k), head = $('#sheet-head'), foot = $('#sheet-foot'), t = VIEWS[k].t, box = UI.dev === 'box', pc = UI.dev === 'pc';
+  const k = UI.cur, site = siteOf(k), st = STUDIO[k] || LABPG.includes(k) || BIZPG.includes(k), stem = ['stem', 'game', 'mypc', 'play'].includes(k), head = $('#sheet-head'), foot = $('#sheet-foot'), t = VIEWS[k].t, box = UI.dev === 'box', pc = UI.dev === 'pc';
   // the way out is always the first thing in the top left corner, with Back right beside it
   const out = `<button class="out" data-a="close" aria-label="${box ? 'Step away' : pc ? 'Leave the computer' : 'Put the phone away'}">${I.x}</button>${(box ? UI.hist.length : k !== (pc ? 'desktop' : 'home')) ? `<button class="bk" data-a="goback" aria-label="Back">${I.back}</button>` : ''}`, meta = `<span class="meta"><b>${usd(S.cash)}</b><time>${clock(S.day)}</time></span>`, sp = spdBtn();
   if (box) { const m = k === 'rig' && mach(UI.arg), w = m && m.parts ? `<button class="wbn" data-a="tobench:${m.id}">Workbench</button>` : ''; head.innerHTML = `<div class="h1 bxh">${out}<h2>${m ? esc(m.name) : typeof t === 'function' ? esc(t(UI.arg)) : k === 'part' ? 'Part' : k === 'rack' ? 'Server rack' : t}</h2>${sp}${w}${m ? `<button class="bxp ${m.on ? 'on' : ''}" data-a="pwr:${m.id}" aria-pressed="${!!m.on}" aria-label="Power">${I.plug}</button>` : ''}</div>`; foot.innerHTML = w.replace('Workbench', 'Open it on the workbench'); return; }
@@ -94,13 +94,13 @@ function chrome() {
     const on = site ? 'web' : st ? 'studio' : k === 'desktop' ? '' : stem ? 'stem' : 'rigs';
     foot.innerHTML = [['open:desktop', 'Desktop', '', 'desk'], ['browse', 'Browser', 'web', 'globe'], ['open:lab', 'AI Studio', 'studio', 'lab'], ['open:rigs', 'Rig Manager', 'rigs', 'rigs'], ['open:stem', 'Stem', 'stem', 'game']].map(([a, n, w, i]) => `<button data-a="${a}" aria-label="${n}" class="${on === w ? 'on' : ''}">${I[i]}</button>`).join('') + meta;
   } else {
-    head.innerHTML = `<div class="h1 ph">${out}<h2>${k === 'home' ? '' : site === 'ubay' ? '' : st ? 'Training' : typeof t === 'function' ? t(UI.arg) : t}</h2>${meta}${sp}</div>`;
+    head.innerHTML = `<div class="h1 ph">${out}<h2>${k === 'home' ? '' : site === 'ubay' ? '' : st && k !== 'biz' && !BIZPG.includes(k) ? 'Training' : typeof t === 'function' ? t(UI.arg) : t}</h2>${meta}${sp}</div>`;
     foot.innerHTML = `<button data-a="open:home" aria-label="Home"><i></i></button>`;
   }
 }
-const studioTabs = () => `<div class="stabs">${Object.entries(STUDIO).map(([q, n]) => `<button data-a="open:${q}" aria-pressed="${q === UI.cur || (q === 'models' && LABPG.includes(UI.cur))}">${n}${q === 'run' && S.run ? `<b class="rpc ${S.run.ev !== null ? 'hot' : ''}">${S.run.ev !== null ? '!' : Math.round(S.run.t * 100) + '%'}</b>` : q === 'models' && S.models.some(m => !m.live) ? `<b>${S.models.filter(m => !m.live).length}</b>` : q === 'research' && TECH.some(t => !has(t.id) && t.ins <= S.ins && t.cost <= S.cash) ? '<b>!</b>' : ''}</button>`).join('')}</div>`;
+const studioTabs = () => `<div class="stabs">${Object.entries(STUDIO).map(([q, n]) => `<button data-a="open:${q}" aria-pressed="${q === UI.cur || (q === 'models' && LABPG.includes(UI.cur)) || (q === 'biz' && BIZPG.includes(UI.cur))}">${n}${q === 'run' && S.run ? `<b class="rpc ${S.run.ev !== null ? 'hot' : ''}">${S.run.ev !== null ? '!' : Math.round(S.run.t * 100) + '%'}</b>` : q === 'models' && S.models.some(m => !m.live) ? `<b>${S.models.filter(m => !m.live).length}</b>` : q === 'biz' && S.biz && S.biz.seen < S.biz.stage ? '<b>!</b>' : q === 'research' && TECH.some(t => !has(t.id) && t.ins <= S.ins && t.cost <= S.cash) ? '<b>!</b>' : ''}</button>`).join('')}</div>`;
 function render() {
-  bump(); if (!UI.cur) return; const v = VIEWS[UI.cur], s = $('#sheet'); s.dataset.dev = UI.dev; s.dataset.app = siteOf(UI.cur) || (STUDIO[UI.cur] || LABPG.includes(UI.cur) ? 'studio' : ['stem', 'game', 'mypc', 'play'].includes(UI.cur) ? 'stem' : UI.cur); s.dataset.view = UI.cur;
+  bump(); if (!UI.cur) return; const v = VIEWS[UI.cur], s = $('#sheet'); s.dataset.dev = UI.dev; s.dataset.app = siteOf(UI.cur) || (STUDIO[UI.cur] || LABPG.includes(UI.cur) || BIZPG.includes(UI.cur) ? 'studio' : ['stem', 'game', 'mypc', 'play'].includes(UI.cur) ? 'stem' : UI.cur); s.dataset.view = UI.cur;
   chrome(); $('#sheet-body').innerHTML = v.v(UI.arg); if (v.after) v.after(UI.arg);
 }
 // goes in Home alerts without popping up

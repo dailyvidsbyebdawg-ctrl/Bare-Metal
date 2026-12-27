@@ -51,7 +51,7 @@ VIEWS.arena = { t: 'ModelArena', v: () => {
 /* ---------- customers ---------- */
 const starRow = n => `<span class="strs" aria-label="${n} of 5 stars">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= Math.round(n) ? 'on' : ''}">${I.star}</i>`).join('')}</span>`;
 const moodW = v => v > .85 ? 'Loves it' : v > .68 ? 'Happy' : v > .5 ? 'Getting used to it' : v > .34 ? 'Unsure' : 'About to leave';
-VIEWS.custs = { t: 'Customers', v: () => {
+VIEWS.custs = { t: 'Reviews and regulars', v: () => {
   S.cu ||= custNew(); const U = S.cu, L = liveModels(), R0 = regulars(), gone = CUST.filter(c => U.c[c.id] && !U.c[c.id].on), st = avgStar(), pay = R0.reduce((a, c) => a + custPay(c, U.c[c.id]), 0);
   for (const c of R0) U.c[c.id].un = 0;
   const card = (c, on) => { const u = U.c[c.id], m = S.live[c.niche] && modelById(S.live[c.niche]); return `<div class="cust ${on ? '' : 'off'}">${custFace(c)}<div class="ci"><header><strong>${c.who}</strong>${on && u.mood > .5 ? `<b>+${usd(custPay(c, u))}<small>/day</small></b>` : ''}</header><small>${c.what}</small><p>“${u.heart ? c.good[1] : c.hi}”</p>${on ? `<div class="cm">${meter(u.mood, u.mood < .4 ? 'hot' : '')}<span>${moodW(u.mood)}</span></div>` : `<small><b>Stopped using it.</b> Release a better fit and ${c.who} may try again.</small>`}<ul class="wants">${c.want.map(w => { const ok = m && w[0](m); return `<li class="${ok ? 'ok' : 'no'}">${I[ok ? 'check' : 'x']}${w[1]}</li>`; }).join('')}</ul>${m ? `<button class="btn" data-a="model:${m.id}">Adjust ${esc(m.name)}</button>` : ''}</div></div>`; };

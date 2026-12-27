@@ -1,7 +1,7 @@
 // Turns raw part data into the one-line summaries and the full spec sheets.
 const n0 = x => Number(x).toLocaleString('en-US');
 const bwf = x => x >= 1000 ? (x / 1000).toFixed(x < 10000 ? 2 : 1) + ' TB/s' : Math.round(x) + ' GB/s';
-const srvOf = p => Math.sqrt(p.spd * p.bw / 192.2);
+const srvOf = p => srvSpeed(p);
 // one-line summary for lists
 function spec(p) {
   switch (p.kind) {
@@ -30,13 +30,13 @@ function sheet(p) {
       ['Board', r(['Made by', p.maker], ['Model', p.lineN], ['Factory overclock', p.oc && p.oc + '%'], ['Interface', 'PCIe ' + p.pcie], ['Board power', p.tdp + ' W'], ['Length', p.len + ' mm'], ['Cooling', p.passive ? 'Passive, needs chassis airflow' : 'Active fans'], ['Released', p.year])],
       ['For AI work', r(['Training speed', p.spd + ' x GTX 1060'], ['Serving speed', srvOf(p).toFixed(1) + ' x GTX 1060'], ['Fastest precision', ['', 'FP32', 'FP16', 'BF16', 'FP8'][p.gen]], ['Largest model, FP16', fmtN(Math.max(.01, (p.vram - .8) / 12)) + ' parameters'], ['Speed per 100 W', (p.spd / p.tdp * 100).toFixed(1)], ['Driver penalty', p.brand !== 'NVIDIA' && !has('rocm') ? '40% until you port the code' : ''])]];
     case 'cpu': return [
-      ['Processor', r(['Socket', p.socket], ['Codename', p.code], ['Process', p.node], ['Cores', p.cores], ['Threads', p.threads], ['Base clock', p.base.toFixed(2) + ' GHz'], ['Boost clock', p.boost.toFixed(2) + ' GHz'], ['L3 cache', p.l3 + ' MB'], ['Max power', p.tdp + ' W'], ['Released', p.year])],
+      ['Processor', r(['Socket', p.socket], ['Codename', p.code], ['Process', p.node], ['Cores', p.cores], ['Threads', p.threads], ['Base clock', p.base.toFixed(2) + ' GHz'], ['Boost clock', p.boost.toFixed(2) + ' GHz'], ['L3 cache', p.l3 + ' MB'], ['Power on the box', p.box + ' W'], ['Power it can really pull', p.tdp + ' W'], ['Released', p.year])],
       ['Platform', r(['Memory channels', p.ch], ['Rated memory speed', p.mts && n0(p.mts) + ' MT/s'], ['Memory bandwidth', p.mts && (p.ch * p.mts * .008).toFixed(1) + ' GB/s'], ['PCIe lanes', p.lanes])],
       ['For AI work', [['Feeds at full speed', p.cores < 3 ? 'No GPU, too few cores' : Math.floor(p.cores / 3) + ' GPU' + (p.cores < 6 ? '' : 's')]]]];
     case 'board': return [
       ['Board', r(['Socket', p.socket], ['Chipset', p.chip], ['Form factor', p.form], ['Network', p.lan])],
       ['Memory', r(['Type', p.mem], ['Slots', p.dimms], ['Channels', p.ch], ['Maximum', fmtGB(p.maxram)])],
-      ['Expansion', r(['GPU slots', p.slots], ['PCIe generation', p.pcie + '.0'], ['M.2 slots', p.m2], ['Multi-GPU efficiency', Math.round(PCIE[p.pcie] * 100) + '%'])]];
+      ['Expansion', r(['GPU slots', p.slots], ['PCIe generation', p.pcie + '.0'], ['Lanes with two cards', p.slots > 1 && laneSay(p, 2)], ['Lanes, every slot full', p.slots > 2 && laneSay(p, p.slots).split(' + ').join(', ')], ['M.2 slots', p.m2], ['Multi-GPU efficiency', Math.round(PCIE[p.pcie] * 100) + '%'])]];
     case 'ram': return [['Module', r(['Capacity', p.gb + ' GB'], ['Type', p.mem], ['Transfer rate', n0(p.mts) + ' MT/s'], ['CAS latency', 'CL' + p.cl], ['True latency', (2000 * p.cl / p.mts).toFixed(1) + ' ns'], ['Bandwidth', (p.mts * .008).toFixed(1) + ' GB/s per channel'], ['Voltage', p.volt + ' V'], ['Error correction', p.mem.includes('RDIMM') ? 'ECC' : 'None'])]];
     case 'psu': return [['Power supply', r(['Output', n0(p.w) + ' W'], ['Rating', p.rate], ['Efficiency', Math.round(p.eff * 100) + '%'], ['Cabling', p.mod], ['GPU plugs', p.plugs], ['Wall draw at full load', n0(Math.round(p.w / p.eff)) + ' W'])]];
     case 'storage': return [

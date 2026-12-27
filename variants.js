@@ -15,6 +15,8 @@
       p.eff = eff; p.dq = clampV(34 * L10(p.spd * 1.6) + 22 * L10(eff / 1.5), 0, 80);
     } else { p.dq = (p.tier || 0) * 12; const corePerf = p.kind === 'cpu' ? 9 * L10(p.cores * p.boost / p.tdp / .4) : p.kind === 'psu' ? (p.eff - .86) * 90 : 0; if (p.tier) p.dq = clampV(p.dq + corePerf, 4, 80); if (p.kind === 'psu' && p.eff > .9) { p.used = nice(p.used * 1.06); if (p.neu) p.neu = nice(p.neu * 1.04); } }
   }
+  const MAXW = { 'i7-6700k': 114, 'i7-7700': 81, 'i5-6500': 65, 'i7-8700k': 119, 'i9-9900k': 119, 'i5-9400f': 81, 'i5-10400f': 134, 'i9-10900k': 250, 'i5-11400f': 154, 'i7-11700k': 251, 'i5-12400f': 117, 'i3-12100f': 89, 'r5-5600x': 76, 'r5-5500': 76, 'r9-9950x': 200 }, PPT = { 65: 88, 105: 142, 120: 162, 170: 230 };
+  for (const p of Object.values(P)) if (p.kind === 'cpu' && !p.box) { p.box = p.tdp; p.tdp = MAXW[p.id] || (/^AMD Ryzen/.test(p.name) && PPT[p.tdp]) || p.tdp; }
   function clampV(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
   /* ---------- board partners ---------- */
