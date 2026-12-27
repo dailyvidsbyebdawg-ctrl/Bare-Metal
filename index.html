@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bare Metal</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,500..900&family=Nunito:wght@600..900&family=Barlow+Condensed:ital,wght@1,700;1,800&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="web.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bare Metal">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0d2a30">
+<meta name="description" content="Build AI computers, from a studio apartment to a server farm. A 3D game for your phone or computer.">
+</head>
+<body class="title">
+<canvas id="view" aria-label="Your place, in 3D"></canvas>
+<div id="hud">
+  <div id="bar"><div class="top"><div><div id="cash">$460</div><div id="net"></div></div><div id="when"><div id="day"></div><small id="time"></small></div><button id="spd" data-a="speed" aria-label="Game speed">1x</button></div>
+    <div class="g2"><div class="gauge" id="gp"><span>Power <b id="pwt"></b></span><div><i id="pw"></i></div></div><div class="gauge" id="gt"><span>Room <b id="tpt"></b></span><div><i id="tp"></i></div></div></div></div>
+  <div id="goal"></div>
+  <div id="stick"><i></i></div><div id="tag" hidden></div>
+  <button id="runw" data-a="open:run" hidden><span><b id="runn"></b><b id="runp"></b></span><div><i id="runb"></i></div></button>
+  <button id="jobw" data-a="open:power" hidden><span><b id="jobn"></b></span><small id="jobt"></small><div><i id="jobb"></i></div></button>
+  <button id="use" data-a="use" hidden></button>
+  <button id="phone" data-a="open:home" aria-label="Open phone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"><rect x="6" y="2.500" width="12" height="19" rx="2.500"/><path d="M10.500 18.500h3"/></svg></button>
+</div>
+<div id="bench"></div>
+<div id="deco" hidden></div>
+<div id="cam" hidden></div>
+<div id="bell" role="status" hidden></div>
+<div id="race" role="status" hidden></div>
+<div id="heatb" hidden><span><i></i>Cooler <b></b> Hotter</span><button data-a="fans">Place a fan</button><button data-a="heatx">Done</button></div>
+<div id="shade" data-a="close"></div>
+<section id="sheet" aria-label="Screen"><div id="sheet-head"></div><div id="sheet-body"></div><div id="sheet-foot"></div></section>
+<div id="talk" hidden></div>
+<button id="lasb" data-a="laseroff" hidden>Laser off</button>
+<div id="toasts" role="status"></div>
+<div id="fade"></div>
+<div id="fin" hidden></div>
+<div id="title"><div><h1>Bare Metal</h1><p class="sub">The world’s on lockdown and parts are sold out. You have one apartment, one outlet and $460. Build the best AI anyway.</p></div>
+  <div><p id="loading">Unpacking boxes…</p><div id="menu" hidden><button class="btn pri" id="go"></button><button class="btn" id="again" data-a="fresh" hidden>New game</button><button class="btn" id="tnet" data-a="tnet" hidden>Join someone’s street</button><p>Left thumb walks, right thumb looks. On a computer: WASD, drag, and E.</p></div></div></div>
+<script src="lib/three.min.js"></script>
+<script src="config.js"></script>
+<script src="specs.js"></script>
+<script src="data.js"></script>
+<script src="variants.js"></script>
+<script src="sim.js"></script>
+<script src="shop.js"></script>
+<script src="air.js"></script>
+<script src="grow.js"></script>
+<script src="folks.js"></script>
+<script src="crew.js"></script>
+<script src="parts.js"></script>
+<script src="world.js"></script>
+<script src="decor.js"></script>
+<script src="specsheet.js"></script>
+<script src="ui.js"></script>
+<script src="web.js"></script>
+<script src="studio.js"></script>
+<script src="growview.js"></script>
+<script src="phone.js"></script>
+<script src="airview.js"></script>
+<script src="extras.js"></script>
+<script src="social.js"></script>
+<script src="building.js"></script>
+<script src="repair.js"></script>
+<script src="rewards.js"></script>
+<script src="tank.js"></script>
+<script src="fishlife.js"></script>
+<script src="pets.js"></script>
+<script src="games.js"></script>
+<script src="launch.js"></script>
+<script src="ending.js"></script>
+<script src="street.js"></script>
+<script src="net.js"></script>
+<script src="coop.js"></script>
+<script src="crewview.js"></script>
+<script src="main.js"></script>
+<script src="pwa.js"></script>
+</body>
+</html>
