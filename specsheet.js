@@ -36,7 +36,7 @@ function sheet(p) {
     case 'board': return [
       ['Board', r(['Socket', p.socket], ['Chipset', p.chip], ['Form factor', p.form], ['Network', p.lan])],
       ['Memory', r(['Type', p.mem], ['Slots', p.dimms], ['Channels', p.ch], ['Maximum', fmtGB(p.maxram)])],
-      ['Expansion', r(['GPU slots', p.slots], ['PCIe generation', p.pcie + '.0'], ['Lanes with two cards', p.slots > 1 && laneSay(p, 2)], ['Lanes, every slot full', p.slots > 2 && laneSay(p, p.slots).split(' + ').join(', ')], ['M.2 slots', p.m2], ['Multi-GPU efficiency', Math.round(PCIE[p.pcie] * 100) + '%'])]];
+      ['Expansion', r(['GPU slots', p.slots], ['PCIe generation', p.pcie + '.0'], ['Lanes with two cards', p.slots > 1 && laneSay(p, 2)], ['Lanes, every slot full', p.slots > 2 && laneSay(p, p.slots).split(' + ').join(', ')], ['M.2 slots', p.m2])]];
     case 'ram': return [['Module', r(['Capacity', p.gb + ' GB'], ['Type', p.mem], ['Transfer rate', n0(p.mts) + ' MT/s'], ['CAS latency', 'CL' + p.cl], ['True latency', (2000 * p.cl / p.mts).toFixed(1) + ' ns'], ['Bandwidth', (p.mts * .008).toFixed(1) + ' GB/s per channel'], ['Voltage', p.volt + ' V'], ['Error correction', p.mem.includes('RDIMM') ? 'ECC' : 'None'])]];
     case 'psu': return [['Power supply', r(['Output', n0(p.w) + ' W'], ['Rating', p.rate], ['Efficiency', Math.round(p.eff * 100) + '%'], ['Cabling', p.mod], ['GPU plugs', p.plugs], ['Wall draw at full load', n0(Math.round(p.w / p.eff)) + ' W'])]];
     case 'storage': return [

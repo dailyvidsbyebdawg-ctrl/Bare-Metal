@@ -72,9 +72,16 @@ const jobEff = (m, k, id) => { const i = loadPlan(m).items.find(x => x.k === k &
 const trainEff = m => { if (S.run && m.jobs.train && running(m)) return jobEff(m, 'train'); const t = TRAIN_LOAD + loadPlan(m).items.reduce((a, i) => a + (i.k === 'serve' ? i.want : 0), 0); return t > 1 ? .94 / t : 1; };
 const partsOf = q => [q.case, q.board, q.cpu, q.cooler, ...q.ram, ...q.gpu, q.psu, q.storage, ...(q.fan || [])].filter(Boolean);
 /* ---------- airflow ---------- */
-const flowOf = b => { const c = P[b.case.id], tight = c.fr === 'solid' || c.fr === 'glass'; return c.cfm0 + (b.fan || []).reduce((a, x) => { const p = P[x.id]; return a + p.cfm * (tight ? clamp(.7 + .07 * p.mm, .7, 1.05) : 1); }, 0); };
+// A case's own fans stay with it until you take them out. case.out lists the mounts you've emptied, and mt is the mount a fan of yours sits in
+const stockFans = b => { const o = b.case.out || []; return P[b.case.id].inc.map((s, i) => ({ uid: 'sf' + i, id: 'stk' + s + (String(b.case.id).startsWith('p400a') ? 'l' : ''), stk: i, wear: b.case.wear || 0 })).filter(x => !o.includes(x.stk)); };
+const pullFans = (b, L) => ({ ...b, fan: b.fan.filter(x => !L.includes(x)), case: { ...b.case, out: [...(b.case.out || []), ...L.filter(x => x.stk !== undefined).map(x => x.stk)] } });
+function takeStock(b, x) { (b.case.out ||= []).push(x.stk); S.inv.push({ uid: uid(), id: x.id, wear: x.wear }); bump(); }
+const mountMax = (c, i) => i < c.inc.length ? Math.max(c.fz, c.inc[i]) : c.fz;
+function fanSpots(b) { const c = P[b.case.id], F = b.fan || [], free = [...(b.case.out || []), ...Array.from({ length: c.fx }, (_, i) => c.inc.length + i)], at = F.map(x => { const i = free.indexOf(x.mt); return i < 0 ? -1 : free.splice(i, 1)[0]; }); F.forEach((x, j) => { if (at[j] >= 0) return; let i = free.findIndex(k => k >= c.inc.length); if (i < 0) i = 0; at[j] = free.length ? free.splice(i, 1)[0] : -1; }); return { at, free }; }
+const fanSpot = (b, it) => { const c = P[b.case.id], fr = fanSpots(b).free, ok = i => mountMax(c, i) >= P[it.id].size; return fr.includes(it.mt) && ok(it.mt) ? it.mt : fr.find(ok); };
+const flowOf = b => { const c = P[b.case.id], tight = c.fr === 'solid' || c.fr === 'glass'; return (c.shape === 'tower' ? stockFans(b).reduce((a, x) => a + 45 * (c.inc[x.stk] / 120) ** 2, 0) : c.cfm0) + (b.fan || []).reduce((a, x) => { const p = P[x.id]; return a + p.cfm * (tight && !p.stk ? clamp(.7 + .07 * p.mm, .7, 1.05) : 1); }, 0); };
 const airOf = b => { const c = P[b.case.id]; return c.air * clamp(Math.pow((Math.max(90 * (c.cfm0 ? 0 : 1), c.cfm0) + 25) / (flowOf(b) + 25), .28), .6, 1.6); };
-const noiseOf = m => { if (m.sys) return 78; const l = loadOf(m), b = m.parts, d = [P[b.cooler.id].dba - 6 + 6 * l - 1.5 * timK(b), ...P[b.case.id].inc.map(() => 24), ...(b.fan || []).map(x => P[x.id].dba), ...b.gpu.map(x => P[x.id].passive ? 0 : 24 + 14 * l + (P[x.id].db || 0) + (x.sick && x.sick.k === 'rattle' ? 7 + 5 * x.sick.s : 0)), ...(b.cooler.sick ? [38 + 6 * b.cooler.sick.s] : [])]; if (P[b.case.id].shape === 'server') d.push(68); return 10 * lg(d.reduce((a, x) => a + 10 ** (x / 10), 0)); };
+const noiseOf = m => { if (m.sys) return 78; const l = loadOf(m), b = m.parts, d = [P[b.cooler.id].dba - 6 + 6 * l - 1.5 * timK(b), ...stockFans(b).map(() => 24), ...(b.fan || []).map(x => P[x.id].dba), ...b.gpu.map(x => P[x.id].passive ? 0 : 24 + 14 * l + (P[x.id].db || 0) + (x.sick && x.sick.k === 'rattle' ? 7 + 5 * x.sick.s : 0)), ...(b.cooler.sick ? [38 + 6 * b.cooler.sick.s] : [])]; if (P[b.case.id].shape === 'server') d.push(68); return 10 * lg(d.reduce((a, x) => a + 10 ** (x / 10), 0)); };
 
 /* ---------- machines ---------- */
 const gpusOf = m => m.sys ? Array(P[m.sys].n).fill(0) : m.parts.gpu.map(g => P[g.id]);
@@ -185,7 +192,7 @@ function fitError(b, it) {
   if (['case', 'board', 'cpu', 'cooler', 'psu', 'storage'].includes(p.kind) && b[p.kind]) return `There’s already a ${KINDS[p.kind].toLowerCase()} in there. Tap it to take it out.`;
   if (['cpu', 'cooler', 'ram', 'gpu', 'storage'].includes(p.kind) && !bd) return 'That needs a motherboard to plug into.';
   switch (p.kind) {
-    case 'fan': { const n = (b.fan || []).length; if (!c.fx) return 'This chassis has its own wall of fans. Nothing to add.'; if (n >= c.fx) return `All ${c.fx} open fan mounts are taken.`; return p.size <= c.fz ? '' : `This case takes fans up to ${c.fz} mm. This one is ${p.size} mm.`; }
+    case 'fan': { if (!c.fx) return 'This chassis has its own wall of fans. Nothing to add.'; if (!fanSpots(b).free.length) return `All ${c.inc.length + c.fx} fan mounts are taken. Take a fan out first.`; return fanSpot(b, it) !== undefined ? '' : `This case takes fans up to ${c.fz} mm. This one is ${p.size} mm.`; }
     case 'board': return c.forms.includes(p.form) ? '' : `${p.form} board won’t fit this case. It takes ${c.forms.join(' or ')}.`;
     case 'cpu': return p.socket === bd.socket ? '' : `Wrong socket. The CPU is ${p.socket}, the board is ${bd.socket}.`;
     case 'cooler': {
@@ -251,7 +258,7 @@ function dismantle(m) {
 const cloneCost = m => m.sys ? P[m.sys].neu : Math.round(partsOf(m.parts).reduce((a, x) => a + (P[x.id].neu || P[x.id].used * (P[x.id].kind === 'gpu' ? 1.35 : 1.25)), 0) * 1.1 * (S.crew && crewOn('build') ? 1 - Math.min(.14, .05 + .025 * boost('build')) - (hasPerk('bulk') ? .06 : 0) : 1));
 function cloneMachine(m) {
   const c = cloneCost(m), e = canPlace(isRack(m), unitsOf(m)); if (e) return e; if (S.cash < c) return 'Not enough cash.';
-  S.cash -= c; const mk = x => ({ uid: uid(), id: x.id, wear: 0, warranty: S.day + 40 });
+  S.cash -= c; const mk = x => ({ uid: uid(), id: x.id, wear: 0, warranty: S.day + 40, ...(x.out ? { out: [...x.out] } : {}), ...(x.mt !== undefined ? { mt: x.mt } : {}) });
   const n = m.sys ? { id: uid(), sys: m.sys } : addMachine(Object.fromEntries(Object.entries(m.parts).map(([k, v]) => [k, Array.isArray(v) ? v.map(mk) : mk(v)])), '');
   if (m.sys) S.machines.push(n);
   Object.assign(n, { name: nextName(m.name), jobs: JSON.parse(JSON.stringify(m.jobs)), on: true, broken: '', limit: m.limit, dust: 0 }); bump();

@@ -179,6 +179,8 @@ add('fan', ['id', 'name', 'size', 'rpm', 'cfm', 'mm', 'dba', 'th', 'led', 'col',
 for (const [id, fx, fz] of [['office', 2, 120], ['versa', 4, 140], ['budget', 4, 140], ['h510', 2, 140], ['mid', 4, 140], ['meshc', 4, 140], ['p400a', 3, 140], ['lan216', 3, 140], ['north', 4, 140], ['o11', 7, 140], ['air', 2, 140], ['full', 4, 140], ['def7xl', 4, 140], ['flp02', 3, 120], ['db901', 4, 140], ['1000d', 7, 140], ['frame', 6, 120], ['4u', 0, 0]]) {
   const c = P[id], l = [...c.fans.matchAll(/(\d)x (\d+) mm/g)].flatMap(m => Array(+m[1]).fill(+m[2])); Object.assign(c, { fx, fz, inc: c.shape === 'tower' ? l : [], cfm0: c.shape === 'tower' ? l.reduce((a, s) => a + 45 * (s / 120) ** 2, 0) : c.shape === 'server' ? 800 : 90 });
 }
+// the plain fans a case ships with. Hidden from the shops: you only get one by taking it out
+for (const [k, led] of [['', ''], ['l', '#69dff0']]) for (const s of new Set(Object.values(P).filter(p => p.kind === 'case').flatMap(p => p.inc))) Object.defineProperty(P, 'stk' + s + k, { enumerable: false, value: { ...P['f-p12'], id: 'stk' + s + k, name: `Stock ${s} mm fan`, size: s, rpm: s > 160 ? 800 : 1200, cfm: Math.round(45 * (s / 120) ** 2 * 10) / 10, mm: 1.2, dba: 24, led, col: '#1d1f23', fc: '#2b2d32', used: 1, neu: 0, stk: 1 } });
 // Whole systems that slide straight into a rack. u = quarter-racks used. vram and bw are totals.
 add('sys', ['id', 'name', 'brand', 'chip', 'arch', 'n', 'vram', 'mtype', 'bw', 'link', 'tf', 'tdp', 'spd', 'gen', 'gb', 'u', 'liquid', 'year', 'neu', 'tier'], [
   ['dgx1v', 'NVIDIA DGX-1 V100, refurbished', 'NVIDIA', 'GV100', 'Volta', 8, 256, 'HBM2', 7200, '300 GB/s NVLink 2', 125, 3500, 54, 2, 7600, 1, 0, 2017, 16500, 4],

@@ -61,3 +61,7 @@ body.panel #toasts{top:auto;bottom:78px}body.bench #toasts{top:70px}
 #bench{left:auto;top:0;bottom:0;width:328px;border-radius:16px 0 0 16px;padding:10px 12px;overflow-y:auto}#bench header p{font-size:17px}.kinds{margin:8px 0}.kinds button{height:40px}.tray{height:auto;max-height:none;flex-direction:column;margin:0;padding:0;overflow:visible}.tray>button{width:100%;padding:5px}.tray img{width:58px;height:58px}#bench .split{position:sticky;bottom:-10px;margin:8px -12px -10px;padding:7px 12px;background:var(--case);font-size:14px}.post>b{font-size:22px;padding:9px}
 #title{flex-direction:row;align-items:center;padding:18px 30px;gap:30px;background:linear-gradient(90deg,#0e3f46 0,rgba(14,63,70,.75) 45%,rgba(14,63,70,.3))}#title>div{flex:1}#title h1{font-size:64px}#title .sub{font-size:17px}#menu .btn{min-height:50px}#menu p{font-size:13px}#win{padding:16px 30px;gap:8px}#win h2{font-size:34px}
 }
+
+.tray .fin{background:var(--panel,#ded6c6)}.tray .fin em{display:inline-block;margin-top:4px;font-style:normal;font-weight:800;font-size:14px;color:var(--teal)}
+@media(max-height:500px) and (orientation:landscape){.tray .fin em{margin-top:2px}}
+body.panel #toasts>:not([data-a]){pointer-events:none}
