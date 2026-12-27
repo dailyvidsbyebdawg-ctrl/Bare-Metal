@@ -46,19 +46,36 @@ function drawLoss(c, L, axis) {
   g.strokeStyle = '#ffb35c'; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); L.forEach((q, i) => i ? g.lineTo(x(q[0]), y(q[1])) : g.moveTo(x(q[0]), y(q[1]))); g.stroke(); const e = L[L.length - 1]; if (e) { g.fillStyle = '#fff'; g.beginPath(); g.arc(x(e[0]), y(e[1]), 3.5, 0, 7); g.fill(); }
 }
 function wouldLoad() { bump(); IGN = true; const f = flows(); IGN = false; bump(); return f; }
-// tells you whether a part matches the loose parts you already own
+// Which build are you shopping for? The newest board or CPU you got leads, unless a PC you own is open on the bench or you picked one yourself.
+const fitPool = () => [...S.inv, ...S.orders.map(o => o.item), ...(S.meets || []).map(m => m.L), ...(S.bench ? partsOf(S.bench) : [])].filter(x => x && P[x.id] && !x.dead && !x.box && !x.parts);
+const fitCore = L => L.filter(x => ['board', 'cpu'].includes(P[x.id].kind));
+function fitLead(L = fitPool()) {
+  const C1 = fitCore(L), k = S.fitK && C1.every(x => S.fitK.known.includes(x.uid)) && C1.find(x => x.uid === S.fitK.uid); if (k) return k; if (S.bench && S.bench.board && (S.benchKeep || S.benchDesk)) return S.bench.board;
+  const soon = new Set([...S.orders.map(o => o.item), ...(S.meets || []).map(m => m.L)]); return C1.sort((a, b) => soon.has(b) - soon.has(a) || b.uid - a.uid)[0];
+}
+function fitPlan() {
+  const L = fitPool(), x = fitLead(L), of = k => L.filter(q => P[q.id].kind === k).sort((a, b) => b.uid - a.uid), mate = k => x && of(k).find(q => P[q.id].socket === P[x.id].socket), b = S.bench && S.bench.case;
+  return { x, board: x && (P[x.id].kind === 'board' ? x : mate('board')), cpu: x && (P[x.id].kind === 'cpu' ? x : mate('cpu')), cases: b ? [b] : of('case') };
+}
+// tells you whether a part goes with the build you're putting together, and names what it was checked against
 function matchTag(p) {
-  const own = [...S.inv, ...S.orders.map(o => o.item).filter(i => i.id), ...(S.bench ? [S.bench.case, S.bench.board, S.bench.cpu, ...S.bench.ram].filter(Boolean) : [])].filter(x => !x.dead).map(x => P[x.id]);
-  const of = k => own.filter(x => x.kind === k), t = (ok, what) => ok ? `<em class="ok">Fits your ${what}</em>` : `<em class="no">Doesn’t fit your ${what}</em>`;
-  if (p.kind === 'cpu' && of('board').length) return t(of('board').some(b => b.socket === p.socket), 'motherboard');
-  if (p.kind === 'board' && of('cpu').length) return t(of('cpu').some(b => b.socket === p.socket), 'CPU');
-  if (p.kind === 'ram' && of('board').length) return t(of('board').some(b => b.mem === p.mem), 'motherboard');
-  if (p.kind === 'gpu' && of('case').length) return t(of('case').some(c => c.len >= p.len), 'case');
-  if (p.kind === 'fan' && of('case').length) return t(of('case').some(c => c.fx && c.fz >= p.size), 'case');
-  if (p.kind === 'case' && of('board').length) return t(of('board').some(b => p.forms.includes(b.form)), 'motherboard');
+  const F = fitPlan(), bd = F.board && P[F.board.id], cp = F.cpu && P[F.cpu.id], cs = F.cases.map(x => P[x.id]), t = (ok, what) => ok ? `<em class="ok">Fits your ${what}</em>` : `<em class="no">Doesn’t fit your ${what}</em>`, bn = bd && `${bd.socket} motherboard`;
+  if (p.kind === 'cpu' && bd) return t(bd.socket === p.socket, bn);
+  if (p.kind === 'board' && cp && cp.socket !== p.socket) return t(false, `${cp.socket} CPU`);
+  if (p.kind === 'board' && (cp || cs.length)) return cs.length && !cs.some(c => c.forms.includes(p.form)) ? t(false, 'case') : t(true, cp ? `${cp.socket} CPU` : 'case');
+  if (p.kind === 'ram' && bd) return t(bd.mem === p.mem, bn);
+  if (p.kind === 'cooler' && (bd || cp)) { const so = (bd || cp).socket; return (p.cls === 'server') !== SERVER_SOCKETS.includes(so) ? t(false, `${so} CPU`) : cs.length && !cs.some(c => p.h <= c.ch) ? t(false, 'case') : t(true, `${so} CPU`); }
+  if (p.kind === 'gpu' && cs.length) return t(cs.some(c => c.len >= p.len), 'case');
+  if (p.kind === 'fan' && cs.length) return t(cs.some(c => c.fx && c.fz >= p.size), 'case');
+  if (p.kind === 'case' && bd) return t(p.forms.includes(bd.form), bn);
   return '';
 }
-const fitTag = p => { const t = p.kind === 'sys' ? '' : matchTag(p); return !t ? '' : t.includes('class="ok"') ? '<span class="fitb ok">Fits your parts</span>' : '<span class="fitb no">Won’t fit</span>'; };
+// pick which build the shops check against, when you own parts for more than one
+function fitPick() {
+  const L = fitPool(), x = fitLead(L), F = fitPlan(), seen = new Set(), C1 = fitCore(L).sort((a, b) => b.uid - a.uid).filter(q => { const p = P[q.id], lone = p.kind === 'board' || !L.some(o => P[o.id].kind === 'board' && P[o.id].socket === p.socket), k = p.socket + p.kind; if (!lone || seen.has(k)) return false; seen.add(k); return true; });
+  if (C1.length < 2) return ''; const on = q => q === x || q === F.board; return `<div class="fitp"><small>Checking what fits this build</small><div class="chips">${C1.slice(0, 5).map(q => `<button data-a="fitk:${q.uid}" aria-pressed="${on(q) || !C1.some(on) && P[q.id].socket === P[x.id].socket}">${P[q.id].socket}<small>${esc(shortN(P[q.id]))}</small></button>`).join('')}</div></div>`;
+}
+const fitTag = p => { const t = p.kind === 'sys' ? '' : matchTag(p); return !t ? '' : t.includes('class="ok"') ? '<span class="fitb ok">Fits your build</span>' : '<span class="fitb no">Won’t fit</span>'; };
 
 /* ---------- router ---------- */
 // web = opens in the computer's browser, studio = the AI Studio program, rigs = Rig Manager; everything else is a phone app
@@ -136,7 +153,7 @@ function benchUI() {
     ${!b.case && deskM() ? btn('tobench:-1', 'Upgrade my desktop PC instead') : ''}<p class="split"><span>${cat === 'fan' && b.case ? P[b.case.id].fx ? `${stockFans(b).length + b.fan.length} of ${P[b.case.id].inc.length + P[b.case.id].fx} mounts used, ${Math.round(flowOf(b))} CFM. Tap a fan in the case to take it out.` : 'This case has its own fan wall' : b.board ? `${P[b.board.id].socket}, ${P[b.board.id].mem}` : 'No board yet'}</span>${cat === 'fan' && b.case && P[b.case.id].fx ? '' : `<span class="${w && need > w ? 'neg' : ''}">Peak ${need} W${w ? ` of ${w} W` : ''}</span>`}</p>`;
 }
 const defName = () => { const n = place().style === 0 ? ['Lunchbox', 'Toaster', 'Big Red'] : ['Atlas', 'Forge', 'Bishop', 'Goliath', 'Rover', 'Mule']; const f = n.find(x => !S.machines.some(m => m.name === x)); return f || nextName(n[0]); };
-function benchInstall() { const it = B.sel; if (!it) return; const e = fitError(S.bench, it); if (e) { toast('warn', e); snd('no'); return; } const k = P[it.id].kind; if (k === 'cooler' && !B.pasted) return pasteStart(it); B.pasted = 0; if (k === 'fan') it.mt = fanSpot(S.bench, it); S.inv = S.inv.filter(x => x !== it); if (MANY.includes(k)) S.bench[k].push(it); else S.bench[k] = it; const more = MANY.includes(k) && S.inv.find(x => x.id === it.id && !x.dead && !fitError(S.bench, x)); B.sel = more || null; if (!more) B.kind = k === 'fan' ? 'fan' : null; W3.benchDraw(B.sel, it.uid); benchUI(); }
+function benchInstall() { const it = B.sel; if (!it) return; const e = fitError(S.bench, it); if (e) { toast('warn', e); snd('no'); return; } const k = P[it.id].kind; if (k === 'cooler' && !B.pasted) return pasteStart(it); B.pasted = 0; if (k === 'fan') it.mt = fanSpot(S.bench, it); S.inv = S.inv.filter(x => x !== it); if (MANY.includes(k)) S.bench[k].push(it); else S.bench[k] = it; if (k === 'board') S.fitK = { uid: it.uid, known: fitCore(fitPool()).map(x => x.uid) }; const more = MANY.includes(k) && S.inv.find(x => x.id === it.id && !x.dead && !fitError(S.bench, x)); B.sel = more || null; if (!more) B.kind = k === 'fan' ? 'fan' : null; W3.benchDraw(B.sel, it.uid); benchUI(); }
 function benchRemove(it) {
   if (W3.benchFx.boot || B.paste) return; if (it.tim) delete it.tim;
   const b = S.bench, k = P[it.id].kind; if (it.stk !== undefined) { takeStock(b, it); B.res = null; B.sel = null; B.kind = 'fan'; snd('tap'); W3.benchDraw(); benchUI(); return toast('info', `The ${P[it.id].name.toLowerCase()} is in your spare parts.`); } if (k === 'fan') delete it.mt; if (k === 'case' && (b.board || b.psu || b.fan.length)) return toast('warn', 'Take the parts out before the case.'); if (k === 'board' && (b.cpu || b.ram.length || b.gpu.length || b.storage)) return toast('warn', 'Take everything off the motherboard first.'); if (k === 'cpu' && b.cooler) return toast('warn', 'The cooler is on top of it. Remove that first.');

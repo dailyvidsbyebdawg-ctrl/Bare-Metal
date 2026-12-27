@@ -80,7 +80,7 @@ const mountMax = (c, i) => i < c.inc.length ? Math.max(c.fz, c.inc[i]) : c.fz;
 function fanSpots(b) { const c = P[b.case.id], F = b.fan || [], free = [...(b.case.out || []), ...Array.from({ length: c.fx }, (_, i) => c.inc.length + i)], at = F.map(x => { const i = free.indexOf(x.mt); return i < 0 ? -1 : free.splice(i, 1)[0]; }); F.forEach((x, j) => { if (at[j] >= 0) return; let i = free.findIndex(k => k >= c.inc.length); if (i < 0) i = 0; at[j] = free.length ? free.splice(i, 1)[0] : -1; }); return { at, free }; }
 const fanSpot = (b, it) => { const c = P[b.case.id], fr = fanSpots(b).free, ok = i => mountMax(c, i) >= P[it.id].size; return fr.includes(it.mt) && ok(it.mt) ? it.mt : fr.find(ok); };
 const flowOf = b => { const c = P[b.case.id], tight = c.fr === 'solid' || c.fr === 'glass'; return (c.shape === 'tower' ? stockFans(b).reduce((a, x) => a + 45 * (c.inc[x.stk] / 120) ** 2, 0) : c.cfm0) + (b.fan || []).reduce((a, x) => { const p = P[x.id]; return a + p.cfm * (tight && !p.stk ? clamp(.7 + .07 * p.mm, .7, 1.05) : 1); }, 0); };
-const airOf = b => { const c = P[b.case.id]; return c.air * clamp(Math.pow((Math.max(90 * (c.cfm0 ? 0 : 1), c.cfm0) + 25) / (flowOf(b) + 25), .28), .6, 1.6); };
+const airOf = b => { const c = P[b.case.id]; return c.air * (b.case.dent ? 1.06 : 1) * clamp(Math.pow((Math.max(90 * (c.cfm0 ? 0 : 1), c.cfm0) + 25) / (flowOf(b) + 25), .28), .6, 1.6); };
 const noiseOf = m => { if (m.sys) return 78; const l = loadOf(m), b = m.parts, d = [P[b.cooler.id].dba - 6 + 6 * l - 1.5 * timK(b), ...stockFans(b).map(() => 24), ...(b.fan || []).map(x => P[x.id].dba), ...b.gpu.map(x => P[x.id].passive ? 0 : 24 + 14 * l + (P[x.id].db || 0) + (x.sick && x.sick.k === 'rattle' ? 7 + 5 * x.sick.s : 0)), ...(b.cooler.sick ? [38 + 6 * b.cooler.sick.s] : [])]; if (P[b.case.id].shape === 'server') d.push(68); return 10 * lg(d.reduce((a, x) => a + 10 ** (x / 10), 0)); };
 
 /* ---------- machines ---------- */
@@ -348,15 +348,18 @@ function makeListing(p, pump) {
     ['Pulled from a working PC.', 'Tested, works great.', 'Adult owned, smoke-free home.', 'Upgraded, so this has to go.'],
     [g ? 'Mined on for a year, undervolted.' : 'Some scratches, runs fine.', 'Dusty but works.', g && !p.passive ? 'One fan rattles a little.' : 'Bent corner, still works.'],
     ['Untested, no way to check it. No returns.', 'Worked when I last used it. Sold as is.', 'Found in a storage unit. As is.']][cond]);
+  // a box is a box: cases can't break. A few have been dropped, and those still work
+  if (p.kind === 'case') { const dent = Math.random() < [0, .01, .09, .16][cond] ? 1 : 0, c = Math.min(cond, 2); Object.assign(L, { cond: c, dud: false, wear: [.05, .2, .45][c], ...(dent ? { dent } : {}) }); if (cond === 3) L.price = Math.max(3, Math.round(p.used * .8 * rnd(.9, 1.1))); if (dent) L.price = Math.max(3, Math.round(p.used * rnd(.36, .5))); L.note = dent ? pick(['Dropped it on a corner. Dented, but everything still fits.', 'The movers were not careful. Banged up, works fine.', 'Side panel closes if you believe in it. Priced to match.']) : pick([['Opened, never used.', 'Took it out of the box, changed my mind.'], ['Clean inside and out. All the screws, even.', 'Switched to a smaller case.', 'Wiped down, smoke-free home.'], ['Some scratches on the side panel.', 'Dusty, missing one drive tray.', 'Scuffed feet. It’s a box, it holds computers.']][c]); }
   if (p.kind === 'paste') { const c = Math.min(cond, 2), fr = [1, rnd(.55, .9), rnd(.2, .5)][c]; Object.assign(L, { cond: c, wear: 0, dud: false, g: +(p.g * fr).toFixed(1) }); L.price = Math.max(2, Math.round(p.used * fr * rnd(1, 1.25))); L.note = pick([['Sealed. Bought two by accident.', 'Never opened. I got a console instead.'], ['Used it once. The cap is on tight.', 'Built one PC, sold the PC, kept the paste.'], ['About a third left. Still squeezes.', 'It’s been in a drawer with batteries and a single die.']][c]); }
   if (g && p.used > 500 && Math.random() < .16) { L.box = true; L.price = Math.round(p.used * rnd(.25, .4)); L.cond = 0; L.note = 'Great gift! Factory sealed BOX for this card. See photos, read before buying.'; L.rate = +rnd(82, 93).toFixed(1); }
   return L;
 }
+const fixCases = s => { for (const x of [...(s.inv || []), ...(s.listings || []), ...(s.orders || []).map(o => o.item), ...(s.meets || []).map(m => m.L), s.bench && s.bench.case, ...(s.machines || []).map(m => m.parts && m.parts.case)]) if (x && P[x.id] && P[x.id].kind === 'case') { delete x.dead; delete x.asis; delete x.parts; delete x.dud; if (x.cond > 2) x.cond = 2; } return s; };
 const CONDS = ['Like new', 'Good', 'Worn', 'Untested', 'For parts'];
 function order(it, price, days) { S.cash -= price; S.orders.push({ item: it, eta: S.day + days, here: false }); }
 function buyListing(L, price) {
   if (S.cash < price) return 'Not enough cash.';
-  order(L.box ? { uid: uid(), box: P[L.id].name, paid: price } : { uid: uid(), id: L.id, wear: L.wear, dud: L.dud, paid: price, rate: L.rate, ...(L.g ? { g: L.g } : {}), ...(L.parts ? { dead: true, asis: 1 } : {}) }, price, rnd(.12, .3));
+  order(L.box ? { uid: uid(), box: P[L.id].name, paid: price } : { uid: uid(), id: L.id, wear: L.wear, dud: L.dud, ...(L.dent ? { dent: 1 } : {}), paid: price, rate: L.rate, ...(L.g ? { g: L.g } : {}), ...(L.parts ? { dead: true, asis: 1 } : {}) }, price, rnd(.12, .3));
   S.listings = S.listings.filter(x => x !== L); S.done.order = 1; return '';
 }
 function offer(L, frac) {
@@ -367,7 +370,7 @@ function offer(L, frac) {
 }
 const newPrice = p => twist('shelf') && p.neu && p.kind !== 'furn' && !p.deal ? Math.round(p.neu * .75) : p.neu || (p.deal ? Math.round(p.used * 1.12 / 50) * 50 : 0);
 function buyNew(id, n = 1) { const p = { neu: newPrice(P[id]) }; if (banned(P[id])) return 'Sold out everywhere, along with every other NVIDIA card. Get a model to 60 first.'; if (!dealt(P[id])) return `The dealer wants to see a model score of ${P[id].deal} first.`; if (!P[id].deal && stockOf(id) < n) return stockOf(id) ? `Only ${stockOf(id)} left. Someone just grabbed the others.` : 'Sold out. The store restocks every morning.'; if (S.cash < p.neu * n) return 'Not enough cash.'; if (!P[id].deal && P[id].kind !== 'paste') S.stock[id] -= n; for (let i = 0; i < n; i++) order({ uid: uid(), id, wear: 0, paid: p.neu, warranty: S.day + 40 }, p.neu, .08); S.done.order = 1; return ''; }
-const sellPrice = it => P[it.id].kind === 'paste' ? Math.max(1, Math.round(P[it.id].used * tubeLeft(it) / P[it.id].g)) : it.dead ? Math.round(P[it.id].used * .06) : Math.round(P[it.id].used * (twist('shelf') ? .54 : twist('scrap') ? .63 : .72) * (1 - it.wear * .5) * (typeof bookOn === 'function' && bookOn('sell') ? 1.06 : 1));
+const sellPrice = it => P[it.id].kind === 'paste' ? Math.max(1, Math.round(P[it.id].used * tubeLeft(it) / P[it.id].g)) : it.dead ? Math.round(P[it.id].used * .06) : Math.round(P[it.id].used * (it.dent ? .55 : 1) * (twist('shelf') ? .54 : twist('scrap') ? .63 : .72) * (1 - it.wear * .5) * (typeof bookOn === 'function' && bookOn('sell') ? 1.06 : 1));
 function sell(it) { const v = sellPrice(it); S.cash += v; S.inv = S.inv.filter(x => x !== it); return v; }
 function refund(it) {
   S.inv = S.inv.filter(x => x !== it);

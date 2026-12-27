@@ -396,3 +396,6 @@ body.outside #goal{display:none}body.outside #goal.way{display:flex;gap:10px;ali
 /* what a part does for a PC */
 .bfs{grid-template-columns:repeat(3,1fr)!important}.bfa p{line-height:1.35}.gjb{list-style:none;margin:8px 0 0;padding:0}.gjb li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:7px 0;border-top:1px solid rgba(0,0,0,.12);font-size:14px}.gjb li:before{display:none}.gjb b{font-size:15px}.gjb span{grid-column:1;opacity:.8}.gjb em{grid-column:2;grid-row:1/3;align-self:center;font-style:normal;font-weight:700}
 #bench .tray.gn em{display:block;font-style:normal;font-weight:700;font-size:13.500px;margin:2px 0 0;padding:0;background:none}@media not all and (max-height:500px) and (orientation:landscape){.tray.gn>button{width:270px}}.tray em.up{color:#17704a}.tray em.dn{color:#b3291b}
+
+.fitp{margin:10px 0 4px}.fitp>small{display:block;font-weight:700;margin-bottom:5px;font-size:14px;color:var(--mu)}#sheet .fitp .chips button small{display:block;font-weight:600;font-size:13px;color:inherit;opacity:.85}
+.fedm{display:flex;align-items:center;gap:10px;margin:2px 0 10px;font-weight:700;font-size:15px}.fedm .meter{flex:1;margin:0;height:9px}

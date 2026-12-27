@@ -11,7 +11,7 @@
   const M = new Map(), KEEP = ['color', 'emissive'], NUM = ['opacity', 'emissiveIntensity', 'envMapIntensity', 'roughness', 'metalness'];
   const twin = m => { let f = M.get(m); if (f) return f; f = m.clone(); f.userData = { of: m }; const o = m.onBeforeCompile, key = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : '';
     f.onBeforeCompile = (s, r) => { o.call(m, s, r); Object.assign(s.uniforms, U); s.vertexShader = 'varying vec3 vFq;\n' + s.vertexShader.replace('#include <project_vertex>', VS); s.fragmentShader = HEAD + s.fragmentShader.replace('void main() {', 'void main() {\n' + CODE); }; f.customProgramCacheKey = () => key + 'fade'; M.set(m, f); m.addEventListener('dispose', () => { f.dispose(); M.delete(m); }); return f; };
-  const can = m => m && (m.isMeshStandardMaterial || m.isMeshBasicMaterial) && !Array.isArray(m) && !(m.isMeshBasicMaterial && m.transparent && !m.depthWrite), swapped = new Set(), bb = new T.Box3(), zone = new T.Box3(), cutB = new T.Box3(), v = new T.Vector3();
+  const can = m => m && !m.stencilWrite && (m.isMeshStandardMaterial || m.isMeshBasicMaterial) && !Array.isArray(m) && !(m.isMeshBasicMaterial && m.transparent && !m.depthWrite), swapped = new Set(), bb = new T.Box3(), zone = new T.Box3(), cutB = new T.Box3(), v = new T.Vector3();
   const back = o => { if (o.material.userData.of) o.material = o.material.userData.of; }, live = new Map(), ray = new T.Ray(), hitP = new T.Vector3(); let tick = 0, wall = null;
   // F.list gives everything that can be in the way as a whole: [key, x0, y0, z0, x1, y1, z1]. F.builds gives [x0, z0, x1, z1, height]
   W3.fade = {
