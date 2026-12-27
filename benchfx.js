@@ -30,6 +30,7 @@
       if (cabT > -1) { cabT += dt * 1.7; const c = bg.getObjectByProperty('name', 'cables'), e = clamp(cabT, 0, 1); if (c) c.traverse(o => { if (o.isMesh) { const n = o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count; o.visible = e > 0; o.geometry.setDrawRange(0, Math.floor(n * e / 3) * 3); } }); if (e > 0 && !X.cs) { X.cs = 1; snd('cable'); } if (cabT >= 1) { cabT = -1; X.cs = 0; } }
       for (const r of rings) { r.t += dt * 2.6; const s = r.s * (.55 + r.t * .75); r.m.scale.set(s, s, 1); r.m.material.opacity = Math.max(0, .75 * (1 - r.t)); if (r.t >= 1) fx.remove(r.m); } rings = rings.filter(r => r.t < 1);
       shake *= Math.exp(-dt * 14); if (shake > .002) { cam.position.x += Math.sin(performance.now() * .09) * shake * .5; cam.position.y += Math.cos(performance.now() * .11) * shake * .5; }
+      if (W3.pasteStep) W3.pasteStep(dt, bg, fx);
       if (boot) bootStep(dt, bg); const tf = W3.benchLive ? 16 : boot ? boot.fan : 0; fan += (tf - fan) * Math.min(1, dt * (tf > fan ? 1.5 : 2.2)); if (fan > .05) bg.traverse(o => { if (o.userData.spin) o.rotateZ(-dt * fan); });
       const td = boot ? .62 : 0; dim += (td - dim) * Math.min(1, dt * 3); const ex = R.toneMappingExposure; R.toneMappingExposure = ex * (1 - dim); R.render(bs, cam); R.toneMappingExposure = ex; if (!boot && dots && dim < .04) { for (const d of dots) fx.remove(d); dots = null; }
     },
@@ -41,7 +42,7 @@
   function script(b, res) {
     const bad = res.bad && P[res.bad.id].kind, n = x => P[x.id].name, gb = b.ram.reduce((a, x) => a + P[x.id].gb, 0), L = []; let at = .55; const say = (k, l, r, d = .42) => { if (L.some(q => q.no)) return; const no = bad === k; L.push({ at, l, r: no ? 'no answer' : r, no, k }); at += d; };
     if (bad === 'psu') return [{ at: .9, l: '', r: '', dead: 1 }, { at: 1.6, l: 'Nothing happens', r: '', no: 1, k: 'psu' }];
-    say('', 'BareBIOS 2.1', ''); say('board', n(b.board).slice(0, 22), 'ok'); say('cpu', n(b.cpu).replace(/^(Intel|AMD) /, '').slice(0, 22), 'ok'); say('cooler', 'CPU fan', 'spinning', .34); say('ram', 'Memory', `${gb} GB`, .5); b.gpu.forEach((x, i) => i < 3 && say(x === res.bad || bad !== 'gpu' ? 'gpu' : '', n(x).replace(/^(GeForce|Radeon) /, '').slice(0, 22), `${P[x.id].vram} GB`, .3)); say('storage', n(b.storage).slice(0, 20), 'found'); if ((b.fan || []).length) say('fan', plural(b.fan.length, 'extra fan'), 'spinning', .34);
+    say('', 'BareBIOS 2.1', ''); say('board', n(b.board).slice(0, 22), 'ok'); say('cpu', n(b.cpu).replace(/^(Intel|AMD) /, '').slice(0, 22), 'ok'); say('cooler', 'CPU temperature', `${Math.round(cpuTemp({ parts: b, dust: 0, on: true, jobs: noJobs() }))}°C`, .34); say('ram', 'Memory', `${gb} GB`, .5); b.gpu.forEach((x, i) => i < 3 && say(x === res.bad || bad !== 'gpu' ? 'gpu' : '', n(x).replace(/^(GeForce|Radeon) /, '').slice(0, 22), `${P[x.id].vram} GB`, .3)); say('storage', n(b.storage).slice(0, 20), 'found'); if ((b.fan || []).length) say('fan', plural(b.fan.length, 'extra fan'), 'spinning', .34);
     if (!L.some(q => q.no)) L.push({ at, l: 'Load test', r: res.ok ? 'passed' : 'power cut', no: !res.ok, k: 'power' }); return L;
   }
   function bootStep(dt, bg) {

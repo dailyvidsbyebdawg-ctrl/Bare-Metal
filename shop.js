@@ -1,6 +1,6 @@
 // Buying things in the real world: delivery fees, store pickup, daily in-store deals and uBay meetups.
 // No page code in here, so the pacing tests can run it too.
-const SHIPK = { gpu: 6, cpu: 3, ram: 3, board: 4, psu: 6, case: 9, cooler: 4, storage: 3, fan: 3 };
+const SHIPK = { gpu: 6, cpu: 3, ram: 3, board: 4, psu: 6, case: 9, cooler: 4, storage: 3, fan: 3, paste: 2 };
 // the second thing you have delivered on the same day costs half
 function shipFee(p, n = 1) { if (!SHIPK[p.kind]) return 0; const each = SHIPK[p.kind] + clamp(((p.used || p.neu) - 500) * .004, 0, 40); return Math.max(1, Math.round(each * (1 + (n - 1) * .6) * (S.shipDay === Math.floor(S.day) ? .5 : 1))); }
 const payShip = (p, n) => { const f = shipFee(p, n); S.cash -= f; S.shipDay = Math.floor(S.day); S.stat.shipped = (S.stat.shipped || 0) + f; return f; };
@@ -15,7 +15,7 @@ function collectHub() { const got = waiting(); S.orders = S.orders.filter(o => !
 /* ---------- today's deals, only if you walk in ---------- */
 const DEALT = [['Open box', 'Somebody bought it, sneezed, and brought it back.'], ['Manager’s special', 'The manager likes this one. The manager likes everyone.'], ['Last one', 'After this one, there are none.'], ['Dented box', 'The box is dented. The part is not.'], ['Price tag typo', 'They have to honor it. They aren’t happy.']];
 function rollDeals() {
-  const cap = clamp(Math.max(S.cash * 1.6, S.stat.best * 14), 260, 9000), all = Object.values(P).filter(p => p.neu && !p.deal && SHIPK[p.kind] && !banned(p) && p.neu <= cap && !p.ref), L = [], use = new Set();
+  const cap = clamp(Math.max(S.cash * 1.6, S.stat.best * 14), 260, 9000), all = Object.values(P).filter(p => p.neu && !p.deal && p.kind !== 'paste' && SHIPK[p.kind] && !banned(p) && p.neu <= cap && !p.ref), L = [], use = new Set();
   const w = p => (p.kind === 'gpu' ? 2.4 : 1) * Math.max(.05, rareW(p)) * (p.neu > cap * .12 ? 1.5 : 1); for (let i = 0; i < 4; i++) { const c = all.filter(p => !use.has(p.kind) || (p.kind === 'gpu' && i === 3)).map(p => [p, Math.pow(Math.random(), 1 / w(p))]).sort((a, b) => b[1] - a[1])[0]; if (!c) break; const p = c[0]; use.add(p.kind); const v = p.kind === 'gpu' && typeof pickVar === 'function' ? P[pickVar(p.id)] : p; if (twist('scrap') && p.kind === 'gpu') continue; L.push({ id: v.id, price: Math.max(3, Math.round(newPrice(v) * rnd(.62, .84))), was: newPrice(v), t: Math.floor(Math.random() * DEALT.length), u: uid() }); }
   S.deals = { d: Math.floor(S.day), L };
 }
@@ -39,7 +39,7 @@ const helloOf = L => { const H = HELLO[L.seller] || ['Hey. You here for the thin
 function markMeets() { for (const L of S.listings) if (L.meet === undefined) { L.meet = L.box || L.scalp ? 0 : Math.random() < .3 ? 1 : 0; if (L.meet) { L.sp = pickSpot3(); L.price = Math.max(3, Math.round(L.price * (SPOTS[L.sp].none ? .7 : .8))); } } }
 function setMeet(uid0) { const L = S.listings.find(x => x.uid === uid0); if (!L) return 'This listing has ended.'; S.meets ||= []; if (S.meets.length >= 3) return 'You already have three meetups planned. Go meet somebody first.'; S.listings = S.listings.filter(x => x !== L); const m = { L, until: S.day + 2, tested: 0 }; if (SPOTS[spotK(L)].car && Math.random() < .4) { const c = P[L.id].used, A = Object.values(P).filter(p => p.used && p.kind !== P[L.id].kind && SHIPK[p.kind] && !p.deal && !banned(p) && p.used < Math.max(60, c * .8) && p.used > 8), a = A.length && pick(A); if (a) m.also = { id: a.id, wear: +rnd(.1, .4).toFixed(2), price: Math.max(3, Math.round(a.used * .6)) }; } S.meets.push(m); return ''; }
 function testMeet(m) { m.tested = 1; const L = m.L; m.bad = L.dud || L.parts ? 1 : 0; m.ok = !m.bad; if (m.bad && !L.parts) L.price = Math.max(3, Math.round(P[L.id].used * .14)); else if (L.cond > 1 && !m.cut) { m.cut = 1; L.price = Math.max(3, Math.round(L.price * .93)); } }
-function payMeet(m) { const L = m.L; if (S.cash < L.price) return 'Not enough cash.'; S.cash -= L.price; S.meets = S.meets.filter(x => x !== m); S.inv.push({ uid: uid(), id: L.id, wear: L.wear, paid: L.price, rate: 0, ...(L.dud || L.parts ? { dead: true, asis: 1 } : {}) }); S.done.order = S.done.collect = 1; S.stat.meets = (S.stat.meets || 0) + 1; return ''; }
+function payMeet(m) { const L = m.L; if (S.cash < L.price) return 'Not enough cash.'; S.cash -= L.price; S.meets = S.meets.filter(x => x !== m); S.inv.push({ uid: uid(), id: L.id, wear: L.wear, paid: L.price, rate: 0, ...(L.g ? { g: L.g } : {}), ...(L.dud || L.parts ? { dead: true, asis: 1 } : {}) }); S.done.order = S.done.collect = 1; S.stat.meets = (S.stat.meets || 0) + 1; return ''; }
 function shopTick() { if (typeof townTick === 'function') townTick(); for (const o of S.orders) if (o.pick && !o.ready && S.day > o.eta) { o.ready = 1; emit('ready', 'Your order is ready at the Micro Hub pickup counter.'); } if (S.meets && S.meets.length) { const late = S.meets.filter(m => S.day > m.until); if (late.length) { S.meets = S.meets.filter(m => !late.includes(m)); emit('log', `${late[0].L.seller} waited for you a good long while, then gave up.`); } } }
 /* ---------- the bin behind the recycling center: one look a day ---------- */
 function digBin() {

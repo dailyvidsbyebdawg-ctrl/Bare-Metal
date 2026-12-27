@@ -7,7 +7,7 @@ function homeCard() {
   return { v: 1, place: s.place, day: +s.day.toFixed(2), best: +s.stat.best.toFixed(1), co: s.co || '', live: M.slice(0, 4).map(m => ({ n: m.name, q: +m.q.toFixed(1), k: m.d.niche })), pw: s.pw, cl: s.cl, net: s.net, furn: s.furn, machines: L.map(mc), tanks: s.tanks.slice(0, 2), cat: s.cat || null, deco: (s.deco || []).filter(d => d.p === s.place).map(d => ({ ...d, ph: undefined })), paint: s.paint ? { [PLACES[s.place].id]: s.paint[PLACES[s.place].id] } : undefined, chair: s.chair, dseed: s.dseed, bench: s.bench, wx: s.wx, room: Math.round(s.room), kevin: s.nb && s.nb.flags.kevin ? 1 : 0 };
 }
 // anything that comes from another device is checked before the 3D side touches it
-const okIt = x => x && P[x.id] && !P[x.id].ref0 ? { uid: +x.uid || 0, id: String(x.id), wear: clamp(+x.wear || 0, 0, 1), ...(x.dead ? { dead: true, asis: 1 } : {}) } : null;
+const okIt = x => x && P[x.id] && !P[x.id].ref0 ? { uid: +x.uid || 0, id: String(x.id), wear: clamp(+x.wear || 0, 0, 1), ...(P[x.id].kind === 'paste' && x.g !== undefined ? { g: clamp(+x.g || 0, 0, P[x.id].g) } : {}), ...(x.dead ? { dead: true, asis: 1 } : {}) } : null;
 const okParts = b => { if (!b || !b.case || !okIt(b.case)) return null; const o = emptyBuild(); for (const k in o) o[k] = Array.isArray(o[k]) ? (Array.isArray(b[k]) ? b[k].slice(0, 16).map(okIt).filter(Boolean) : []) : b[k] ? okIt(b[k]) : null; return o; };
 const okFish = f => f && FISH[f.sp] ? { ...(MO[f.sp] && Array.isArray(f.g) ? { g: f.g.slice(0, 2).map(x => clamp(Math.floor(+x || 0), 0, MO[f.sp].m.length - 1)) } : {}), ...(Array.isArray(f.fn) ? { fn: f.fn.slice(0, 2).map(x => x ? 1 : 0) } : {}), ...(f.q && typeof f.q === 'object' ? { q: Object.fromEntries(Object.entries(f.q).slice(0, 8).filter(([, v]) => Number.isFinite(v))) } : {}), sx: f.sx ? 1 : 0, gen: clamp(+f.gen || 0, 0, 99), rb: clamp(+f.rb || 0, 0, 20), hue: +f.hue || 0, name: String(f.name || 'Fish').slice(0, 16) } : null;
 function ghostOf(c) {
@@ -57,7 +57,7 @@ async function mailTake(id) {
 // take it out of your game first, send it, and put it back if the post office says no
 async function mailSend(to, kind, body, undo) { try { await rpc('bm_send', { ...who(), p_to: to, p_kind: kind, p_body: body }); send('mail', 1, to); S.stat.gifts = (S.stat.gifts || 0) + 1; snd('win'); save(); netPush(1); return 1; } catch (e) { undo && undo(); toast('warn', netWhy(e)); render(); return 0; } }
 NET.on.mail = () => rpc('bm_hello', who()).then(j => { netTake(j); snd('pkg'); if (NET.box.length) toast('good', 'Something just landed in your mailbox.', 'open:street'); }, () => {});
-const cleanIt = x => ({ id: x.id, wear: +(+x.wear || 0).toFixed(3), ...(x.dead ? { dead: 1 } : {}) }), cleanF = f => ({ sp: f.sp, g: f.g, fn: f.fn, q: f.q, sx: f.sx, gen: f.gen, rb: f.rb, hue: f.hue, name: f.name });
+const cleanIt = x => ({ id: x.id, wear: +(+x.wear || 0).toFixed(3), ...(x.dead ? { dead: 1 } : {}), ...(x.g !== undefined ? { g: x.g } : {}) }), cleanF = f => ({ sp: f.sp, g: f.g, fn: f.fn, q: f.q, sx: f.sx, gen: f.gen, rb: f.rb, hue: f.hue, name: f.name });
 
 VIEWS.street = { t: 'Street', v: () => {
   if (!NET.cfg) return `<div class="sempty">${I.person}<h2>A street of your own</h2><p>In the web version of the game, someone you know can move in next door. You’d each have your own place, and you could visit, trade and build together.</p></div>${btn('open:me', 'Change how you look')}`; const m = S.me || {};

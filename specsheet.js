@@ -5,6 +5,7 @@ const srvOf = p => Math.sqrt(p.spd * p.bw / 192.2);
 // one-line summary for lists
 function spec(p) {
   switch (p.kind) {
+    case 'paste': return p.blurb;
     case 'cpu': return `${p.socket}, ${p.cores}C/${p.threads}T, ${p.base} to ${p.boost} GHz, ${p.l3} MB L3, ${p.tdp} W`;
     case 'board': return `${p.socket}, ${p.mem}, ${p.slots} GPU slot${p.slots > 1 ? 's' : ''} at PCIe ${p.pcie}.0, ${p.dimms} RAM slots, ${p.form}`;
     case 'ram': return `${n0(p.mts)} MT/s, CL${p.cl}, ${(p.mts * .008).toFixed(1)} GB/s per channel`;
@@ -22,6 +23,7 @@ const CORE = { NVIDIA: 'CUDA cores', AMD: 'Stream processors', Intel: 'Shading u
 function sheet(p) {
   const r = (...x) => x.filter(q => q[1] !== '' && q[1] !== 0 && q[1] !== undefined && q[1] !== null);
   switch (p.kind) {
+    case 'paste': return [['Paste', r(['Size', p.g ? p.g + ' g' : 'One packet'], ['Thermal conductivity', p.wmk ? p.wmk + ' W/mK' : 'Not published'], ['Conducts electricity', p.lm ? 'Yes. Keep it on the chip' : 'No'], ['Safe on aluminum', p.lm ? 'No, it eats it' : 'Yes'])], ['How far it goes', r(['Small CPUs (LGA1151)', p.g && 'About ' + Math.floor(p.g / .17 / (p.lm ? .5 : 1))], ['Normal CPUs (AM4, LGA1700)', p.g && 'About ' + Math.floor(p.g / .22 / (p.lm ? .5 : 1))], ['Huge CPUs (EPYC, Threadripper)', p.g && 'About ' + Math.floor(p.g / 1.1 / (p.lm ? .5 : 1))])]];
     case 'gpu': return [
       ['Processor', r(['Architecture', p.arch], ['Chip', p.chip], ['Process', p.nm + ' nm'], ['Transistors', p.trans && p.trans + ' billion'], ['Die size', p.die && n0(p.die) + ' mm²'], [CORE[p.brand], n0(p.cores)], ['Tensor cores', p.tensor && n0(p.tensor)], ['Base clock', n0(p.base) + ' MHz'], ['Boost clock', n0(p.boost) + ' MHz'], ['FP32', p.tf + ' TFLOPS'], ['FP16, shaders', p.tf16 && p.tf16 + ' TFLOPS'])],
       ['Memory', r(['Size', p.vram + ' GB'], ['Type', p.mtype], ['Bus width', n0(p.bus) + '-bit'], ['Bandwidth', bwf(p.bw)])],

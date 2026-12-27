@@ -9,6 +9,7 @@ const SFX = {
   board: () => { hit(1500, .05, .16); tone(210, .06, .1, 'triangle'); }, seat: () => { hit(2600, .03, .22, 'bandpass', 2); tone(340, .05, .12, 'square'); hit(1200, .06, .12, 'bandpass', 1, .05); },
   snap: () => { hit(4200, .018, .3, 'bandpass', 3); tone(620, .035, .1, 'square'); hit(1700, .05, .14, 'bandpass', 2, .02); }, lever: () => { hit(2200, .16, .07, 'bandpass', 5, 0, 0, 900); hit(3600, .02, .26, 'bandpass', 3, .17); tone(260, .05, .1, 'square', .17); },
   screw: () => { for (let i = 0; i < 5; i++) hit(2500 + i * 260, .022, .06, 'bandpass', 6, i * .042); hit(1400, .05, .13, 'bandpass', 2, .22); }, cable: () => { hit(700, .3, .05, 'bandpass', .8, 0, 0, 1500); hit(3000, .02, .16, 'bandpass', 3, .32); },
+  squeeze: () => { hit(520, .2, .05, 'lowpass', 1.5, 0, 0, 260); hit(1500, .1, .018, 'bandpass', 2, .03); }, squish: () => { hit(420, .22, .2, 'lowpass', 2, 0, 0, 160); hit(1800, .09, .05, 'bandpass', 1.4, .02, 0, 700); },
   press: () => { hit(2000, .02, .24, 'bandpass', 2); tone(150, .06, .14, 'triangle', .015); }, relay: () => { hit(3400, .014, .26, 'bandpass', 4); tone(120, .07, .16, 'sine', .01); }, whirr: () => { hit(180, 2.6, .16, 'bandpass', .8, 0, 0, 900); tone(60, 2.4, .035, 'sawtooth', 0, 210); }, wind: () => { hit(900, 1.1, .12, 'bandpass', .8, 0, 0, 120); }, tick2: () => tone(1700, .025, .03, 'square'), pass: () => tone(1180, .05, .035, 'square'),
 };
 { const old = snd; snd = function (k) { if (SFX[k]) { if (AC && S && !S.mute) SFX[k](); } else old(k); }; }

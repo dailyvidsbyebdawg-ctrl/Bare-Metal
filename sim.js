@@ -15,6 +15,7 @@ function newState() {
     pw: 0, cl: 0, net: 0, tripped: false, overT: 0, room: 22, out: 18, tech: [], ins: 0, data: ['crawl-s'], models: [], live: {}, run: null,
     rep: 1, hype: 1, gigDay: -9, gigN: 0, event: null, nextEvent: 6, fx: {}, hist: [], today: 0, lastDay: 1, done: {}, tech_staff: false,
     stat: { earned: 0, runs: 0, best: 0 }, lastRent: 1, broke: 0 };
+  S.inv.push({ uid: uid(), id: 'mx4-4', wear: 0, g: 1.4 }); // half a tube from the last time you did this
   refreshListings(); S.news = [[1.3, 'Computer parts are sold out nearly everywhere. Factories are closed, ships are late, and the whole world needed a new PC in the same month.'], [1.2, 'The stay-at-home order is extended again. Offices, gyms and schools stay closed. Groceries can be left at your door.'], [1.1, 'Lonely and bored, people are talking to chatbots more than ever. Whoever builds a good one could do very well.']];
   return S;
 }
@@ -73,7 +74,7 @@ const partsOf = q => [q.case, q.board, q.cpu, q.cooler, ...q.ram, ...q.gpu, q.ps
 /* ---------- airflow ---------- */
 const flowOf = b => { const c = P[b.case.id], tight = c.fr === 'solid' || c.fr === 'glass'; return c.cfm0 + (b.fan || []).reduce((a, x) => { const p = P[x.id]; return a + p.cfm * (tight ? clamp(.7 + .07 * p.mm, .7, 1.05) : 1); }, 0); };
 const airOf = b => { const c = P[b.case.id]; return c.air * clamp(Math.pow((Math.max(90 * (c.cfm0 ? 0 : 1), c.cfm0) + 25) / (flowOf(b) + 25), .28), .6, 1.6); };
-const noiseOf = m => { if (m.sys) return 78; const l = loadOf(m), b = m.parts, d = [P[b.cooler.id].dba - 6 + 6 * l, ...P[b.case.id].inc.map(() => 24), ...(b.fan || []).map(x => P[x.id].dba), ...b.gpu.map(x => P[x.id].passive ? 0 : 24 + 14 * l + (P[x.id].db || 0))]; if (P[b.case.id].shape === 'server') d.push(68); return 10 * lg(d.reduce((a, x) => a + 10 ** (x / 10), 0)); };
+const noiseOf = m => { if (m.sys) return 78; const l = loadOf(m), b = m.parts, d = [P[b.cooler.id].dba - 6 + 6 * l - 1.5 * timK(b), ...P[b.case.id].inc.map(() => 24), ...(b.fan || []).map(x => P[x.id].dba), ...b.gpu.map(x => P[x.id].passive ? 0 : 24 + 14 * l + (P[x.id].db || 0))]; if (P[b.case.id].shape === 'server') d.push(68); return 10 * lg(d.reduce((a, x) => a + 10 ** (x / 10), 0)); };
 
 /* ---------- machines ---------- */
 const gpusOf = m => m.sys ? Array(P[m.sys].n).fill(0) : m.parts.gpu.map(g => P[g.id]);
@@ -125,7 +126,7 @@ function rawSpeed0(m) {
     for (const x of g) { const p = P[x.id], v = vendor(p.brand); raw += p.spd * v; srv += Math.sqrt(p.spd * p.bw / 192.2) * v; }
     if (!has('rocm') && g.some(x => P[x.id].brand !== 'NVIDIA')) notes.push('Immature drivers: 60% speed until you research the ROCm port');
     if (cpu.cores < g.length * 3) { f *= .85; notes.push(`CPU can’t feed the GPUs: ${cpu.cores} cores for ${g.length} card${g.length > 1 ? 's' : ''}, 3 each is the target`); }
-    if (P[m.parts.cooler.id].w < cpu.tdp) { f *= .8; notes.push(`CPU is throttling: the cooler handles ${P[m.parts.cooler.id].w} W and the chip makes ${cpu.tdp} W`); }
+    if (coolW(m.parts) < cpu.tdp) { f *= .8; notes.push(`CPU is throttling: the cooler handles ${Math.round(coolW(m.parts))} W and the chip makes ${cpu.tdp} W`); } f *= 1 + .015 * timK(m.parts);
     const ram = m.parts.ram.reduce((a, r) => a + P[r.id].gb, 0), ch = Math.min(bd.ch, cpu.ch);
     if (ram < vramOf(m)) { f *= .88; notes.push(`System RAM (${ram} GB) is below VRAM (${vramOf(m)} GB): slow checkpoint loads`); }
     if (m.parts.ram.length < Math.min(ch, 4)) { f *= .97; notes.push(`Only ${m.parts.ram.length} of ${ch} memory channels filled`); }
@@ -146,6 +147,15 @@ function pool(ms, need, id) {
 }
 
 /* ---------- compatibility ---------- */
+/* ---------- thermal paste on the CPU ---------- */
+// cooler.tim = { k: which paste, q: how well it went on }. No tim means a plain factory job, which counts as 0.
+const timK = b => { const t = b && b.cooler && b.cooler.tim; return t && P[t.k] ? P[t.k].r * t.q - (1 - t.q) * 1.5 : 0; };
+const coolW = b => P[b.cooler.id].w * (1 + .07 * timK(b)); // a better joint lets the same cooler carry more
+const cpuSize = c => ['sTR4', 'sTRX4', 'sWRX8', 'sTR5', 'SP3', 'SP5', 'LGA4677', 'LGA3647'].includes(c.socket) ? 2 : /^LGA(115|1200)/.test(c.socket) ? 0 : 1;
+const pasteUse = (c, k) => [.17, .22, 1.1][cpuSize(c)] * (P[k].lm ? .5 : 1); // grams, from the makers' own "applications per tube"
+const tubeLeft = x => x.id === 'packet' ? Infinity : x.g ?? P[x.id].g, tubes = () => S.inv.filter(x => P[x.id] && P[x.id].kind === 'paste' && tubeLeft(x) > .04), PACKET = { uid: 0, id: 'packet', wear: 0 };
+function useTube(x, g) { if (x.id === 'packet') return; x.g = +Math.max(0, tubeLeft(x) - g).toFixed(3); if (x.g <= .04) S.inv = S.inv.filter(q => q !== x); }
+function cpuTemp(m, full) { if (m.sys) return 0; const b = m.parts, c = P[b.cpu.id], l = full ? 1 : m.on ? .22 + .78 * loadOf(m) : 0; return Math.min(100, S.room + (5 + 7 * airOf(b) + c.tdp / P[b.cooler.id].w * 42 + (m.dust || 0) * 8 - timK(b) * (3 + c.tdp * .025)) * l); }
 const emptyBuild = () => ({ case: null, board: null, cpu: null, cooler: null, ram: [], gpu: [], psu: null, storage: null, fan: [] });
 // returns '' when the part physically fits, otherwise the reason
 function fitError(b, it) {
@@ -253,7 +263,7 @@ const twist = k => S.tw === k, banned = p => S.tw === 'under' && p.kind === 'gpu
 const kwhNow = L => (L || place()).kwh * (twist('sun') ? 1.5 : 1);
 function refreshListings() {
   S.listDay = Math.floor(S.day); S.listings = [];
-  const pump = S.fx.gpuSpike > S.day ? 1.35 : 1, want = { gpu: 16, cpu: 10, board: 9, ram: 8, psu: 6, storage: 5, cooler: 5, case: 5, fan: 5 };
+  const pump = S.fx.gpuSpike > S.day ? 1.35 : 1, want = { gpu: 16, cpu: 10, board: 9, ram: 8, psu: 6, storage: 5, cooler: 5, case: 5, fan: 5, paste: 5 };
   for (const k in want) {
     const ps = Object.values(P).filter(p => p.kind === k && p.used && dealt(p));
     // the budget option for each kind is always around, so nobody gets stuck
@@ -272,12 +282,12 @@ function refreshListings() {
 function refreshStock(truck) {
   S.stock = {}; const dry = S.fx.scarce > S.day ? .45 : 1, biz = [1, 1, 2, 4, 6][S.place] || 12;
   const add = (p, hot) => { const id = p.kind === 'gpu' ? pickVar(p.id) : p.id; S.stock[id] = (S.stock[id] || 0) + Math.ceil((hot ? rnd(.3, 2) : rnd(2, 6)) * biz * (truck ? 2 : 1)); };
-  const all = Object.values(P).filter(p => p.neu && !p.deal && !['furn', 'sys'].includes(p.kind));
+  const all = Object.values(P).filter(p => p.neu && !p.deal && !['furn', 'sys', 'paste'].includes(p.kind));
   for (const p of all) { if (banned(p) || (twist('scrap') && p.kind === 'gpu')) continue; const w = Math.min(1, rareW(p) * 3), hot = w < .75 && !twist('shelf'); if (Math.random() < (twist('shelf') ? .35 + .65 * w : truck ? .55 + .45 * w : (.08 + .84 * w) * dry)) { add(p, hot); if (p.kind === 'gpu' && Math.random() < .5) add(p, hot); } }
   // the cheapest new part of each kind never runs dry
   for (const k of Object.keys(KINDS)) { if (k === 'gpu' && twist('scrap')) continue; const p = all.filter(p => p.kind === k && !banned(p)).sort((a, b) => a.neu - b.neu)[0]; if (p && !Object.keys(S.stock).some(id => P[id].kind === k)) add(p); }
 }
-const stockOf = id => S.stock && !Array.isArray(S.stock) ? S.stock[id] || 0 : 0;
+const stockOf = id => P[id].kind === 'paste' ? P[id].neu ? 99 : 0 : S.stock && !Array.isArray(S.stock) ? S.stock[id] || 0 : 0;
 const news = t => { (S.news ||= []).unshift([S.day, t]); S.news.length = Math.min(12, S.news.length); };
 function makeListing(p, pump) {
   const r = Math.random(), g = p.kind === 'gpu';
@@ -288,6 +298,7 @@ function makeListing(p, pump) {
     ['Pulled from a working PC.', 'Tested, works great.', 'Adult owned, smoke-free home.', 'Upgraded, so this has to go.'],
     [g ? 'Mined on for a year, undervolted.' : 'Some scratches, runs fine.', 'Dusty but works.', g && !p.passive ? 'One fan rattles a little.' : 'Bent corner, still works.'],
     ['Untested, no way to check it. No returns.', 'Worked when I last used it. Sold as is.', 'Found in a storage unit. As is.']][cond]);
+  if (p.kind === 'paste') { const c = Math.min(cond, 2), fr = [1, rnd(.55, .9), rnd(.2, .5)][c]; Object.assign(L, { cond: c, wear: 0, dud: false, g: +(p.g * fr).toFixed(1) }); L.price = Math.max(2, Math.round(p.used * fr * rnd(1, 1.25))); L.note = pick([['Sealed. Bought two by accident.', 'Never opened. I got a console instead.'], ['Used it once. The cap is on tight.', 'Built one PC, sold the PC, kept the paste.'], ['About a third left. Still squeezes.', 'It’s been in a drawer with batteries and a single die.']][c]); }
   if (g && p.used > 500 && Math.random() < .16) { L.box = true; L.price = Math.round(p.used * rnd(.25, .4)); L.cond = 0; L.note = 'Great gift! Factory sealed BOX for this card. See photos, read before buying.'; L.rate = +rnd(82, 93).toFixed(1); }
   return L;
 }
@@ -295,7 +306,7 @@ const CONDS = ['Like new', 'Good', 'Worn', 'Untested', 'For parts'];
 function order(it, price, days) { S.cash -= price; S.orders.push({ item: it, eta: S.day + days, here: false }); }
 function buyListing(L, price) {
   if (S.cash < price) return 'Not enough cash.';
-  order(L.box ? { uid: uid(), box: P[L.id].name, paid: price } : { uid: uid(), id: L.id, wear: L.wear, dud: L.dud, paid: price, rate: L.rate, ...(L.parts ? { dead: true, asis: 1 } : {}) }, price, rnd(.12, .3));
+  order(L.box ? { uid: uid(), box: P[L.id].name, paid: price } : { uid: uid(), id: L.id, wear: L.wear, dud: L.dud, paid: price, rate: L.rate, ...(L.g ? { g: L.g } : {}), ...(L.parts ? { dead: true, asis: 1 } : {}) }, price, rnd(.12, .3));
   S.listings = S.listings.filter(x => x !== L); S.done.order = 1; return '';
 }
 function offer(L, frac) {
@@ -305,8 +316,8 @@ function offer(L, frac) {
   return ok;
 }
 const newPrice = p => twist('shelf') && p.neu && p.kind !== 'furn' && !p.deal ? Math.round(p.neu * .75) : p.neu || (p.deal ? Math.round(p.used * 1.12 / 50) * 50 : 0);
-function buyNew(id, n = 1) { const p = { neu: newPrice(P[id]) }; if (banned(P[id])) return 'Sold out everywhere, along with every other NVIDIA card. Get a model to 60 first.'; if (!dealt(P[id])) return `The dealer wants to see a model score of ${P[id].deal} first.`; if (!P[id].deal && stockOf(id) < n) return stockOf(id) ? `Only ${stockOf(id)} left. Someone just grabbed the others.` : 'Sold out. The store restocks every morning.'; if (S.cash < p.neu * n) return 'Not enough cash.'; if (!P[id].deal) S.stock[id] -= n; for (let i = 0; i < n; i++) order({ uid: uid(), id, wear: 0, paid: p.neu, warranty: S.day + 40 }, p.neu, .08); S.done.order = 1; return ''; }
-const sellPrice = it => it.dead ? Math.round(P[it.id].used * .06) : Math.round(P[it.id].used * (twist('shelf') ? .54 : twist('scrap') ? .63 : .72) * (1 - it.wear * .5) * (typeof bookOn === 'function' && bookOn('sell') ? 1.06 : 1));
+function buyNew(id, n = 1) { const p = { neu: newPrice(P[id]) }; if (banned(P[id])) return 'Sold out everywhere, along with every other NVIDIA card. Get a model to 60 first.'; if (!dealt(P[id])) return `The dealer wants to see a model score of ${P[id].deal} first.`; if (!P[id].deal && stockOf(id) < n) return stockOf(id) ? `Only ${stockOf(id)} left. Someone just grabbed the others.` : 'Sold out. The store restocks every morning.'; if (S.cash < p.neu * n) return 'Not enough cash.'; if (!P[id].deal && P[id].kind !== 'paste') S.stock[id] -= n; for (let i = 0; i < n; i++) order({ uid: uid(), id, wear: 0, paid: p.neu, warranty: S.day + 40 }, p.neu, .08); S.done.order = 1; return ''; }
+const sellPrice = it => P[it.id].kind === 'paste' ? Math.max(1, Math.round(P[it.id].used * tubeLeft(it) / P[it.id].g)) : it.dead ? Math.round(P[it.id].used * .06) : Math.round(P[it.id].used * (twist('shelf') ? .54 : twist('scrap') ? .63 : .72) * (1 - it.wear * .5) * (typeof bookOn === 'function' && bookOn('sell') ? 1.06 : 1));
 function sell(it) { const v = sellPrice(it); S.cash += v; S.inv = S.inv.filter(x => x !== it); return v; }
 function refund(it) {
   S.inv = S.inv.filter(x => x !== it);
@@ -565,7 +576,7 @@ const gameGpu = p => p.passive ? 0 : p.tf * (GEFF[p.arch] || .6) / 4.375;
 const gameCpu = p => p.boost / 3.6 * (IPC[p.code] || .85) * [0, .4, .6, .75, 1, 1.08, 1.18][Math.min(6, p.cores)] * (p.cores >= 8 ? 1.05 : 1) * (/X3D/.test(p.name) ? 1.2 : 1);
 function deskSpecs() {
   const m = deskM(); if (!m || m.broken || m.crash > S.day) return null; const b = m.parts, best = b.gpu.map(x => P[x.id]).sort((a, c) => gameGpu(c) - gameGpu(a))[0], cpu = P[b.cpu.id];
-  return { gpu: best, cpu, g: gameGpu(best) * tuneOf(m).core, c: gameCpu(cpu), ram: b.ram.reduce((a, x) => a + P[x.id].gb, 0), vram: best.vram, st: P[b.storage.id], cool: P[b.cooler.id], air: airOf(b), wear: b.gpu[0].wear, dual: b.ram.length > 1 };
+  return { gpu: best, cpu, g: gameGpu(best) * tuneOf(m).core, c: gameCpu(cpu) * (1 + .02 * timK(b)), ram: b.ram.reduce((a, x) => a + P[x.id].gb, 0), vram: best.vram, st: P[b.storage.id], cool: P[b.cooler.id], air: airOf(b), wear: b.gpu[0].wear, dual: b.ram.length > 1 };
 }
 const PRE = { low: { name: 'Low', m: .45, v: .55, res: '720p' }, high: { name: 'High', m: 1, v: 1, res: '1080p' }, ultra: { name: 'Ultra', m: 2.1, v: 1.7, res: '1440p' } };
 // g, c = GPU and CPU work for 60 fps on High; v = VRAM on High; ram in GB
