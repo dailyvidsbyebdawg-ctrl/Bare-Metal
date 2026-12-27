@@ -53,18 +53,17 @@ function fitLead(L = fitPool()) {
   const C1 = fitCore(L), k = S.fitK && C1.every(x => S.fitK.known.includes(x.uid)) && C1.find(x => x.uid === S.fitK.uid); if (k) return k; if (S.bench && S.bench.board && (S.benchKeep || S.benchDesk)) return S.bench.board;
   const soon = new Set([...S.orders.map(o => o.item), ...(S.meets || []).map(m => m.L)]); return C1.sort((a, b) => soon.has(b) - soon.has(a) || b.uid - a.uid)[0];
 }
-function fitPlan() {
-  const L = fitPool(), x = fitLead(L), of = k => L.filter(q => P[q.id].kind === k).sort((a, b) => b.uid - a.uid), mate = k => x && of(k).find(q => P[q.id].socket === P[x.id].socket), b = S.bench && S.bench.case;
-  return { x, board: x && (P[x.id].kind === 'board' ? x : mate('board')), cpu: x && (P[x.id].kind === 'cpu' ? x : mate('cpu')), cases: b ? [b] : of('case') };
-}
+function fitPlan() { const B = buildList(); return { x: B.lead, board: B.board[0], cpu: B.cpu[0], cases: B.case.length ? B.case : fitPool().filter(q => P[q.id].kind === 'case') }; }
 // tells you whether a part goes with the build you're putting together, and names what it was checked against
 function matchTag(p) {
+  if (!BLK.includes(p.kind) && p.kind !== 'fan') return ''; const e = blTry(p.id); if (e) return `<em class="no">${p.kind === 'psu' ? 'Too weak' : e.t}.</em> ${e.d}`;
   const F = fitPlan(), bd = F.board && P[F.board.id], cp = F.cpu && P[F.cpu.id], cs = F.cases.map(x => P[x.id]), t = (ok, what) => ok ? `<em class="ok">Fits your ${what}</em>` : `<em class="no">Doesn’t fit your ${what}</em>`, bn = bd && `${bd.socket} motherboard`;
   if (p.kind === 'cpu' && bd) return t(bd.socket === p.socket, bn);
   if (p.kind === 'board' && cp && cp.socket !== p.socket) return t(false, `${cp.socket} CPU`);
   if (p.kind === 'board' && (cp || cs.length)) return cs.length && !cs.some(c => c.forms.includes(p.form)) ? t(false, 'case') : t(true, cp ? `${cp.socket} CPU` : 'case');
   if (p.kind === 'ram' && bd) return t(bd.mem === p.mem, bn);
   if (p.kind === 'cooler' && (bd || cp)) { const so = (bd || cp).socket; return (p.cls === 'server') !== SERVER_SOCKETS.includes(so) ? t(false, `${so} CPU`) : cs.length && !cs.some(c => p.h <= c.ch) ? t(false, 'case') : t(true, `${so} CPU`); }
+  if (p.kind === 'psu' && cp) return '<em class="ok">Enough power for your build</em>';
   if (p.kind === 'gpu' && cs.length) return t(cs.some(c => c.len >= p.len), 'case');
   if (p.kind === 'fan' && cs.length) return t(cs.some(c => c.fx && c.fz >= p.size), 'case');
   if (p.kind === 'case' && bd) return t(p.forms.includes(bd.form), bn);
@@ -75,11 +74,11 @@ function fitPick() {
   const L = fitPool(), x = fitLead(L), F = fitPlan(), seen = new Set(), C1 = fitCore(L).sort((a, b) => b.uid - a.uid).filter(q => { const p = P[q.id], lone = p.kind === 'board' || !L.some(o => P[o.id].kind === 'board' && P[o.id].socket === p.socket), k = p.socket + p.kind; if (!lone || seen.has(k)) return false; seen.add(k); return true; });
   if (C1.length < 2) return ''; const on = q => q === x || q === F.board; return `<div class="fitp"><small>Checking what fits this build</small><div class="chips">${C1.slice(0, 5).map(q => `<button data-a="fitk:${q.uid}" aria-pressed="${on(q) || !C1.some(on) && P[q.id].socket === P[x.id].socket}">${P[q.id].socket}<small>${esc(shortN(P[q.id]))}</small></button>`).join('')}</div></div>`;
 }
-const fitTag = p => { const t = p.kind === 'sys' ? '' : matchTag(p); return !t ? '' : t.includes('class="ok"') ? '<span class="fitb ok">Fits your build</span>' : '<span class="fitb no">Won’t fit</span>'; };
+const fitTag = p => { const t = p.kind === 'sys' ? '' : matchTag(p); return !t ? '' : t.includes('class="ok"') ? '<span class="fitb ok">Fits your build</span>' : `<span class="fitb no">${p.kind === 'psu' ? 'Too weak' : 'Won’t fit'}</span>`; };
 
 /* ---------- router ---------- */
 // web = opens in the computer's browser, studio = the AI Studio program, rigs = Rig Manager; everything else is a phone app
-const SITES = { ubay: ['uBay', 'ubay.com', 'U'], hub: ['Micro Hub', 'microhub.com', 'M'], bazaar: ['DataBazaar', 'databazaar.org', 'D'], arena: ['ModelArena', 'modelarena.net', 'A'], nestly: ['Nestly', 'nestly.homes', 'N'] };
+const SITES = { ubay: ['uBay', 'ubay.com', 'U'], blist: ['Build List', 'buildlist.io', 'B'], hub: ['Micro Hub', 'microhub.com', 'M'], bazaar: ['DataBazaar', 'databazaar.org', 'D'], arena: ['ModelArena', 'modelarena.net', 'A'], nestly: ['Nestly', 'nestly.homes', 'N'] };
 const STUDIO = { design: 'Design', run: 'Training', models: 'Models', biz: 'App', research: 'Research' };
 const OLD = { lab: () => S.run ? 'run' : 'design', tech: () => 'research', fac: () => 'power', data: () => 'bazaar', store: () => 'hub', rank: () => 'arena', inv: () => 'parts', gigs: () => 'msgs', deal: () => 'msgs', set: () => 'settings', move: () => 'nestly' };
 const VIEWS = {}; // filled in by web.js, studio.js and phone.js: name -> { t: title, v: arg => html, site, live }
@@ -119,7 +118,7 @@ function chrome() {
 const studioTabs = () => `<div class="stabs">${Object.entries(STUDIO).map(([q, n]) => `<button data-a="open:${q}" aria-pressed="${q === UI.cur || (q === 'models' && LABPG.includes(UI.cur)) || (q === 'biz' && BIZPG.includes(UI.cur))}">${n}${q === 'run' && S.run ? `<b class="rpc ${S.run.ev !== null ? 'hot' : ''}">${S.run.ev !== null ? '!' : Math.round(S.run.t * 100) + '%'}</b>` : q === 'models' && S.models.some(m => !m.live) ? `<b>${S.models.filter(m => !m.live).length}</b>` : q === 'biz' && S.biz && S.biz.seen < S.biz.stage ? '<b>!</b>' : q === 'research' && TECH.some(t => !has(t.id) && t.ins <= S.ins && t.cost <= S.cash) ? '<b>!</b>' : ''}</button>`).join('')}</div>`;
 function render() {
   bump(); if (!UI.cur) return; const v = VIEWS[UI.cur], s = $('#sheet'); s.dataset.dev = UI.dev; s.dataset.app = siteOf(UI.cur) || (STUDIO[UI.cur] || LABPG.includes(UI.cur) || BIZPG.includes(UI.cur) ? 'studio' : ['stem', 'game', 'mypc', 'play'].includes(UI.cur) ? 'stem' : UI.cur); s.dataset.view = UI.cur;
-  chrome(); let H; try { H = v.v(UI.arg); } catch (e) { console.error(e); $('#sheet-body').innerHTML = `<p class="empty">This page didn’t load. That’s a bug, not you.</p><div class="pad">${btn('goback', 'Go back', 'pri')}</div>`; return; } $('#sheet-body').innerHTML = H; if (v.after) v.after(UI.arg);
+  chrome(); let H; try { H = v.v(UI.arg); } catch (e) { console.error(e); $('#sheet-body').innerHTML = `<p class="empty">This page didn’t load. That’s a bug, not you.</p><div class="pad">${btn('goback', 'Go back', 'pri')}</div>`; return; } $('#sheet-body').innerHTML = H; { const t = $('#sheet-head .tabs'), o = t && t.querySelector('[aria-pressed=true]'); if (o) t.scrollLeft = Math.max(0, o.offsetLeft - t.offsetLeft - 6); } if (v.after) v.after(UI.arg);
 }
 // goes in Home alerts without popping up
 function hush(msg) { S.log ||= []; S.log.unshift([S.day, msg, 'info']); S.log.length = Math.min(S.log.length, 30); }
@@ -139,7 +138,7 @@ const swapOf = (b, it) => { const k = P[it.id].kind, many = MANY.includes(k); if
 function benchSwap(it) { if (full8(S.bench)) B.was ||= rigStats(S.bench, S.benchKeep || {}); const b = S.bench, k = P[it.id].kind, out = swapOf(b, it); for (const x of out) { if (x.stk !== undefined) { it.mt = x.stk; takeStock(b, x); continue; } if (k === 'fan') { it.mt = fanSpots(b).at[b.fan.indexOf(x)]; delete x.mt; } if (MANY.includes(k)) b[k] = b[k].filter(q => q !== x); else b[k] = null; S.inv.push(x); } B.res = null; B.sel = it; B.kind = k; for (const x of out) delete x.tim; const cl = k === 'cpu' && b.cooler; if (cl) { b.cooler = null; delete cl.tim; S.inv.push(cl); } benchInstall(); if (cl && !fitError(b, cl)) { B.sel = cl; B.kind = 'cooler'; setTimeout(() => { if (W3.benchOn && B.sel === cl && !B.paste) pasteStart(cl); }, 1100); } toast('good', `The ${P[out[0].id].name} is back in your spare parts.`); }
 const KN = k => k === 'cpu' ? 'CPU' : KINDS[k].toLowerCase();
 function benchUI() {
-  const b = S.bench, miss = missing(b), nx = NEXT.find(k => miss.includes(k)), cat = B.kind || nx || 'gpu'; const items = S.inv.filter(x => P[x.id].kind === cat && !x.dead);
+  const b = S.bench, miss = missing(b), nx = NEXT.find(k => miss.includes(k)), cat = B.kind || nx || 'gpu'; const onL = new Set((buildList()[cat] || []).map(x => x.it)), items = S.inv.filter(x => P[x.id].kind === cat && !x.dead).sort((x, y) => onL.has(y) - onL.has(x));
   const inn = cat === 'fan' && b.case ? [...stockFans(b), ...b.fan].map(x => `<button data-a="fanout:${x.uid}" class="fin">${photo(x.id)}<span><strong>${P[x.id].name}</strong><small>In the case now, ${Math.round(P[x.id].cfm)} CFM</small><em>Take it out</em></span></button>`).join('') : '';
   const w = b.psu ? P[b.psu.id].w : 0, need = peakDraw(b), R = B.res, el = $('#bench'); el.classList.toggle('booting', !!W3.benchFx.boot);
   const top = `<button class="x" data-a="benchx" aria-label="Leave the workbench">${ic('<path d="M15 5l-7 7 7 7"/>')}</button>${spdBtn()}`, pw = `<button class="pwr ${nx ? '' : 'go'}" data-a="post" aria-label="Power on">${ic('<path d="M12 3v9M6.500 7a8 8 0 1 0 11 0"/>')}</button>`;
@@ -150,7 +149,7 @@ function benchUI() {
   el.innerHTML = `<header>${top}<p>${sel ? sw ? 'Swap it in?' : 'Tap the glowing spot' : nx ? `Next: ${KN(nx)}` : 'All in. Press the power button'}</p>${sel ? btn('seat', sw ? 'Swap' : 'Install', 'pri') : pw}</header>
   <div class="kinds">${NEXT.map(k => { const n = MANY.includes(k) ? b[k].length : b[k] ? 1 : 0; return `<button data-a="bk:${k}" aria-pressed="${k === cat}" class="${n ? 'has' : ''}" aria-label="${KINDS[k]}">${I[k]}${n > 1 ? `<b>${n}</b>` : ''}</button>`; }).join('')}</div>
     ${cmp}<div class="tray ${['gpu', 'cpu'].includes(cat) && full8(b) ? 'gn' : ''}">${items.map(x => { const sw = swapOf(b, x), e = sw ? '' : fitError(b, x); return `<button data-a="bs:${x.uid}" aria-pressed="${sel === x}" class="${e ? 'nofit' : ''}">${photo(x.id)}<span><strong>${shortN(P[x.id])}</strong><small>${e ? 'Won’t fit: tap to see why' : sw ? `Swap for the ${P[sw[0].id].name}` : brief(P[x.id])}</small>${!e && ['gpu', 'cpu'].includes(cat) ? trayGain(b, x) : ''}</span></button>`; }).join('') || `<p>No spare ${KN(cat)}. ${btn('shop:' + cat, 'Shop uBay')}</p>`}${inn}</div>
-    ${!b.case && deskM() ? btn('tobench:-1', 'Upgrade my desktop PC instead') : ''}<p class="split"><span>${cat === 'fan' && b.case ? P[b.case.id].fx ? `${stockFans(b).length + b.fan.length} of ${P[b.case.id].inc.length + P[b.case.id].fx} mounts used, ${Math.round(flowOf(b))} CFM. Tap a fan in the case to take it out.` : 'This case has its own fan wall' : b.board ? `${P[b.board.id].socket}, ${P[b.board.id].mem}` : 'No board yet'}</span>${cat === 'fan' && b.case && P[b.case.id].fx ? '' : `<span class="${w && need > w ? 'neg' : ''}">Peak ${need} W${w ? ` of ${w} W` : ''}</span>`}</p>`;
+    ${full8(b) ? '' : btn('blopen', 'See my build list', 'link')}${!b.case && deskM() ? btn('tobench:-1', 'Upgrade my desktop PC instead') : ''}<p class="split"><span>${cat === 'fan' && b.case ? P[b.case.id].fx ? `${stockFans(b).length + b.fan.length} of ${P[b.case.id].inc.length + P[b.case.id].fx} mounts used, ${Math.round(flowOf(b))} CFM. Tap a fan in the case to take it out.` : 'This case has its own fan wall' : b.board ? `${P[b.board.id].socket}, ${P[b.board.id].mem}` : 'No board yet'}</span>${cat === 'fan' && b.case && P[b.case.id].fx ? '' : `<span class="${w && need > w ? 'neg' : ''}">Peak ${need} W${w ? ` of ${w} W` : ''}</span>`}</p>`;
 }
 const defName = () => { const n = place().style === 0 ? ['Lunchbox', 'Toaster', 'Big Red'] : ['Atlas', 'Forge', 'Bishop', 'Goliath', 'Rover', 'Mule']; const f = n.find(x => !S.machines.some(m => m.name === x)); return f || nextName(n[0]); };
 function benchInstall() { const it = B.sel; if (!it) return; const e = fitError(S.bench, it); if (e) { toast('warn', e); snd('no'); return; } const k = P[it.id].kind; if (k === 'cooler' && !B.pasted) return pasteStart(it); B.pasted = 0; if (k === 'fan') it.mt = fanSpot(S.bench, it); S.inv = S.inv.filter(x => x !== it); if (MANY.includes(k)) S.bench[k].push(it); else S.bench[k] = it; if (k === 'board') S.fitK = { uid: it.uid, known: fitCore(fitPool()).map(x => x.uid) }; const more = MANY.includes(k) && S.inv.find(x => x.id === it.id && !x.dead && !fitError(S.bench, x)); B.sel = more || null; if (!more) B.kind = k === 'fan' ? 'fan' : null; W3.benchDraw(B.sel, it.uid); benchUI(); }
