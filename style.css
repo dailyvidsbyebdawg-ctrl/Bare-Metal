@@ -1,6 +1,9 @@
 :root{color-scheme:light;--case:#ded8ca;--hi:#f0ebdf;--ink:#201d1a;--dim:#5e574e;--line:#c3bbaa;--red:#cf3524;--teal:#12545c;--deep:#0e3f46;--gold:#ffb35c;--ok:#1d6b45}
 *{box-sizing:border-box;min-width:0}
-html,body{height:100%}
+html,body{height:100%;overscroll-behavior:none}
+:root{--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px)}
+/* the 3D view fills the whole screen; everything you touch sits inside #safe, clear of the notch and the home bar */
+#safe{position:fixed;z-index:4;top:var(--st);right:var(--sr);bottom:var(--sb);left:var(--sl);transform:translateZ(0);pointer-events:none}:where(#safe)>*{pointer-events:auto}
 body{margin:0;background:var(--deep);color:var(--ink);font:500 16px/1.45 Archivo,"Helvetica Neue",Arial,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
 button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}

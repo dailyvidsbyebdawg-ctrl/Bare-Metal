@@ -39,7 +39,7 @@ function coStep(dt) {
 }
 // speech bubbles over heads
 const EMO = { wave: ['Wave', 'Hi!'], heart: ['Heart', 'love this'], laugh: ['Laugh', 'hahaha'], dance: ['Dance', 'dance break'], come: ['Come here', 'come look at this!'], wow: ['Wow', 'whoa'] };
-function bubStep(dt) { for (const id in CO.bub) { const b = CO.bub[id]; b.t -= dt; const me = id === netMe(), p = me ? [W3.pos.x, W3.pos.z] : CO.av && CO.av.id === id ? [CO.av.x, CO.av.z] : null, s = p && !UI.cur && W3.project(p[0], 2.15, p[1]); if (b.t < 0 || !b.e) { b.e && b.e.remove(); delete CO.bub[id]; continue; } b.e.hidden = !s; if (s) b.e.style.transform = `translate(${s[0] * innerWidth}px,${s[1] * innerHeight}px) translate(-50%,-100%)`; } }
+function bubStep(dt) { for (const id in CO.bub) { const b = CO.bub[id]; b.t -= dt; const me = id === netMe(), p = me ? [W3.pos.x, W3.pos.z] : CO.av && CO.av.id === id ? [CO.av.x, CO.av.z] : null, s = p && !UI.cur && W3.project(p[0], 2.15, p[1]); if (b.t < 0 || !b.e) { b.e && b.e.remove(); delete CO.bub[id]; continue; } b.e.hidden = !s; if (s) b.e.style.transform = `translate(${s[0] * SCR.w}px,${s[1] * SCR.h}px) translate(-50%,-100%)`; } }
 function bubble(id, txt, k) { const o = CO.bub[id]; if (o && o.e) o.e.remove(); const e = document.createElement('div'); e.className = 'pbub'; e.textContent = txt; document.body.append(e); CO.bub[id] = { e, k, t: 2.6 + txt.length * .05 }; }
 NET.on.emo = (k, f) => { if (!EMO[k]) return; snd('pkg'); if (together(f)) bubble(f, EMO[k][1], k); else toast('info', `${pName(f)}: ${EMO[k][1]}`); };
 const noteLog = (id, t, me) => { (S.notes ||= []).push([Date.now(), id, t, me ? 1 : 0]); S.notes = S.notes.slice(-40); };

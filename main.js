@@ -93,7 +93,12 @@ const ACT = {
   use: () => use(), tnet: () => { begin($('#go').dataset.a === 'fresh'); $('#talk').hidden = true; openPanel('street', null, 'phone'); }, speed: () => { speed = { 1: 3, 3: 8, 8: 0, 0: 1 }[speed]; hud(); snd('tap'); }, start: () => begin(false), fresh: () => begin(true),
 };
 Object.assign(ACT, PETACT);
-document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; audioOn(); const [k, ...r] = b.dataset.a.split(':'); if (ACT[k]) ACT[k](...r); });
+const TAP = { b: null, at: 0, x: 0, y: 0 };
+document.addEventListener('pointerdown', e => { const b = e.pointerType !== 'mouse' && e.isPrimary && e.target.closest('[data-a]'); TAP.b = b && !b.disabled && !(performance.now() - TAP.sc < 300) ? b : null; TAP.x = e.clientX; TAP.y = e.clientY; }, true);
+document.addEventListener('pointercancel', () => { TAP.b = null; }, true); document.addEventListener('scroll', () => { TAP.sc = performance.now(); TAP.b = null; }, true); // a tap that only stops a moving list isn't a press
+document.addEventListener('pointerup', e => { const b = TAP.b; if (!b || Math.hypot(e.clientX - TAP.x, e.clientY - TAP.y) > 12) return; const id = ++TAP.at; setTimeout(() => { if (TAP.b !== b || TAP.at !== id || !b.isConnected) return; TAP.b = null; TAP.mute = performance.now() + 500; press(b); }, 260); }, true);
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (TAP.mute > performance.now()) { TAP.mute = 0; return; } TAP.b = null; if (!b || b.disabled) return; press(b); });
+function press(b) { audioOn(); const [k, ...r] = b.dataset.a.split(':'); if (ACT[k]) ACT[k](...r); }
 let qT = 0;
 document.addEventListener('input', e => {
   const id = e.target.id, v = e.target.value, l = S && lab(); let key = ''; if (id === 'l-name') l.name = v; else if (id === 'l-n') { l.N = +Math.pow(10, +v).toPrecision(2); key = 'n'; } else if (id === 'l-ratio') { l.ratio = +v; key = 'tok'; } else if (id === 'l-lr') { l.lr = +v; key = 'lr'; } else if (id.startsWith('m-')) { l.mix[id.slice(2)] = +v; key = 'mix'; } else if (id === 'u-q') { uf().q = v; clearTimeout(qT); qT = setTimeout(() => { const n = e.target.selectionStart; render(); const q = $('#u-q'); if (q) { q.focus(); q.setSelectionRange(n, n); } }, 350); return; } else if (id === 'off') { UI.f.off = +v; const L = S.listings.find(x => x.uid === +UI.arg); if (L) { $('#o-off').textContent = usd(Math.round(L.price * +v)); $('#o-odds').textContent = odds(clamp((+v - .62) * 2.7 + (L.cond === 3 ? .2 : 0), .03, .95)); } return; } else if (id === 'r-lr') { if (S.run) S.run.lr = +v; return runOut(); } else if (id === 'b-name') { S.benchName = v; return; } else return; labOut(key);
@@ -121,22 +126,22 @@ addEventListener('keydown', e => { if (!playing) return; if (FIN.on) return finK
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = 0; }); addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
 const cv = $('#view'), ptr = new Map(); let stick = null, pinch = 0, moved = 0;
 cv.addEventListener('pointerdown', e => {
-  audioOn(); if (W3.DM.on) { cv.setPointerCapture(e.pointerId); return W3.decoDown(e); } if (PM.on) { cv.setPointerCapture(e.pointerId); return camDown(e); } if (LASER.on && playing) { cv.setPointerCapture(e.pointerId); LASER.id = e.pointerId; return W3.laserAt(e.clientX / innerWidth, e.clientY / innerHeight); } cv.setPointerCapture(e.pointerId); moved = 0; const p = { x: e.clientX, y: e.clientY }; ptr.set(e.pointerId, p); if (!playing) return;
-  if (!W3.benchOn && e.pointerType !== 'mouse' && !stick && e.clientX < innerWidth * .5 && e.clientY > innerHeight * .45) { stick = { id: e.pointerId, x: e.clientX, y: e.clientY }; const s = $('#stick'); s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; s.classList.add('on'); }
+  audioOn(); if (W3.DM.on) { cv.setPointerCapture(e.pointerId); return W3.decoDown(e); } if (PM.on) { cv.setPointerCapture(e.pointerId); return camDown(e); } if (LASER.on && playing) { cv.setPointerCapture(e.pointerId); LASER.id = e.pointerId; return W3.laserAt(e.clientX / SCR.w, e.clientY / SCR.h); } cv.setPointerCapture(e.pointerId); moved = 0; const p = { x: e.clientX, y: e.clientY }; ptr.set(e.pointerId, p); if (!playing) return;
+  if (!W3.benchOn && e.pointerType !== 'mouse' && !stick && e.clientX < SCR.w * .5 && e.clientY > SCR.h * .45) { stick = { id: e.pointerId, x: e.clientX, y: e.clientY }; const s = $('#stick'); s.style.left = e.clientX - SCR.l + 'px'; s.style.top = e.clientY - SCR.t + 'px'; s.classList.add('on'); }
 });
 cv.addEventListener('pointermove', e => {
   if (W3.DM.on) return W3.decoMove(e); if (PM.on) return camMove(e);
-  if (LASER.on) { if (e.pointerType === 'mouse' || LASER.id === e.pointerId) W3.laserAt(e.clientX / innerWidth, e.clientY / innerHeight); return; }
+  if (LASER.on) { if (e.pointerType === 'mouse' || LASER.id === e.pointerId) W3.laserAt(e.clientX / SCR.w, e.clientY / SCR.h); return; }
   const p = ptr.get(e.pointerId); if (!p || !playing) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
   if (stick && stick.id === e.pointerId) { let x = (e.clientX - stick.x) / 52, y = (e.clientY - stick.y) / 52; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } W3.input.sx = x; W3.input.sy = -y; $('#stick i').style.transform = `translate(${x * 34}px,${y * 34}px)`; return; }
-  if (W3.benchOn) return W3.benchRot(dx, dy); const o = [...ptr.entries()].filter(([i]) => !stick || i !== stick.id); if (o.length === 2) { const d = Math.hypot(o[0][1].x - o[1][1].x, o[0][1].y - o[1][1].y); if (pinch) W3.zoom((pinch - d) * .006); pinch = d; return; } W3.look(dx, dy);
+  const o = [...ptr.entries()].filter(([i]) => !stick || i !== stick.id); if (W3.benchOn) { if (o.length < 2) return W3.benchRot(dx, dy); const d = Math.hypot(o[0][1].x - o[1][1].x, o[0][1].y - o[1][1].y); if (pinch) W3.benchZoom(pinch / Math.max(d, 1), dx / 2, dy / 2); pinch = d; moved = 99; return; } if (o.length === 2) { const d = Math.hypot(o[0][1].x - o[1][1].x, o[0][1].y - o[1][1].y); if (pinch) W3.zoom((pinch - d) * .006); pinch = d; return; } W3.look(dx, dy);
 });
 const up = e => {
   if (W3.DM.on) return W3.decoUp(e); if (PM.on) return camUp(e);
   if (!ptr.delete(e.pointerId)) return; pinch = 0; if (stick && stick.id === e.pointerId) { stick = null; W3.input.sx = W3.input.sy = 0; $('#stick').classList.remove('on'); $('#stick').style.left = $('#stick').style.top = ''; $('#stick i').style.transform = ''; return; }
-  if (W3.benchOn && e.type === 'pointerup' && moved < 9 && !B.res) { const h = W3.benchPick(e.clientX / innerWidth, e.clientY / innerHeight); if (CO.bench === 'guest') { if (h === 'ghost') ACT.gb('spot'); } else if (h === 'ghost') benchInstall(); else if (h && !B.sel) benchRemove(h); }
+  if (W3.benchOn && e.type === 'pointerup' && moved < 9 && !B.res) { const h = W3.benchPick(e.clientX / SCR.w, e.clientY / SCR.h); if (CO.bench === 'guest') { if (h === 'ghost') ACT.gb('spot'); } else if (h === 'ghost') benchInstall(); else if (h && !B.sel) benchRemove(h); }
 };
-cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('wheel', e => { e.preventDefault(); if (W3.DM.on) { W3.DM.d = clamp(W3.DM.d * (1 + e.deltaY * .001), 3, 60); return; } if (PM.on) { PM.d = clamp(PM.d * (1 + e.deltaY * .001), .7, 16); return; } W3.zoom(e.deltaY * .001); }, { passive: false });
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('wheel', e => { e.preventDefault(); if (W3.DM.on) { W3.DM.d = clamp(W3.DM.d * (1 + e.deltaY * .001), 3, 60); return; } if (PM.on) { PM.d = clamp(PM.d * (1 + e.deltaY * .001), .7, 16); return; } if (W3.benchOn) return W3.benchZoom(1 + e.deltaY * .001, 0, 0); W3.zoom(e.deltaY * .001); }, { passive: false });
 let down = 0; addEventListener('pointerdown', () => { down = 1; }, true); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => setTimeout(() => { down = 0; }, 60), true);
 
 /* ---------- loop ---------- */
@@ -155,8 +160,14 @@ function hud() {
   $('#runw').hidden = !r; if (r) { $('#runn').textContent = r.ev !== null ? 'Needs a decision' : r.paused || r.d.name; $('#runp').textContent = Math.round(r.t * 100) + '%'; $('#runb').style.width = r.t * 100 + '%'; $('#runw').classList.toggle('alert', !!r.paused || r.ev !== null); }
   if (AC) { const l = S.mute || dark() ? 0 : clamp(.012 + Math.log10(1 + f.kw * 3) * .035, 0, .13) * (playing ? 1 : 0); humG.gain.setTargetAtTime(l, AC.currentTime, .4); hum.f.frequency.setTargetAtTime(420 + Math.min(900, f.kw * 120), AC.currentTime, .4); }
 }
+// Phones launch a home screen app at one size and settle on another, sometimes without saying so. Measure instead of trusting.
+function fitScreen(first) {
+  const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; const q = $('#hud').getBoundingClientRect(), s = $('#safe').getBoundingClientRect(); void q; SCR.l = s.left; SCR.t = s.top;
+  if (first !== 1 && w === SCR.w && h === SCR.h && W3.size && W3.size[0] === w && W3.size[1] === h) return; SCR.w = w; SCR.h = h; if (scrollX || scrollY) scrollTo(0, 0);
+  const g = GP.on && !GP.on.over && GP.on.G.id, was = g && GP.on.W > GP.on.H, c = $('#gcv'); W3.resize(w, h); if (g && c && was !== (c.parentNode.clientWidth > c.parentNode.clientHeight)) gameStart(g); if (W3.benchOn) W3.benchDraw(B.sel);
+}
 function loop(t) {
-  requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000 || .016); if (playing && !UI.cur) W3.qualTick(t - last); last = t; frame++;
+  requestAnimationFrame(loop); if (frame % 12 === 0) fitScreen(); const dt = Math.min(.05, (t - last) / 1000 || .016); if (playing && !UI.cur) W3.qualTick(t - last); last = t; frame++;
   if (playing && !FIN.on) {
     let left = dt * speed / DAY; while (left > 0) { const s = Math.min(left, .003); tick(s); left -= s; }
     W3.input.x = clamp((W3.input.sx || 0) + (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), -1, 1); W3.input.y = clamp((W3.input.sy || 0) + (keys.w || keys.arrowup ? 1 : 0) - (keys.s || keys.arrowdown ? 1 : 0), -1, 1); if (UI.cur || W3.benchOn || W3.DM.on || PM.on) W3.input.x = W3.input.y = 0;
@@ -171,7 +182,7 @@ function loop(t) {
   }
   if (!UI.cur || isWide() || frame % 6 === 0) { if (!W3.benchOn) W3.update(dt); W3.render(); }
   if (!playing) return; hudT += dt; saveT += dt;
-  const n = !UI.cur && !W3.benchOn && !W3.DM.on && !PM.on && W3.near, tag = $('#tag'); $('#use').hidden = !n; if (n) { $('#use').textContent = n.id === 'door' ? !VISIT && S.orders.some(o => o.here) ? 'Pick up packages' : VISIT ? 'Go home' : 'Go outside' : n.id === 'breaker' && (S.tripped || (S.ckoff && S.ckoff.length)) ? 'Reset the breaker' : n.label; const p = W3.project(n.x, n.y, n.z); tag.hidden = !p; if (p) tag.style.transform = `translate(${p[0] * innerWidth}px,${p[1] * innerHeight}px)`; } else tag.hidden = true;
+  const n = !UI.cur && !W3.benchOn && !W3.DM.on && !PM.on && W3.near, tag = $('#tag'); $('#use').hidden = !n; if (n) { $('#use').textContent = n.id === 'door' ? !VISIT && S.orders.some(o => o.here) ? 'Pick up packages' : VISIT ? 'Go home' : 'Go outside' : n.id === 'breaker' && (S.tripped || (S.ckoff && S.ckoff.length)) ? 'Reset the breaker' : n.label; const p = W3.project(n.x, n.y, n.z); tag.hidden = !p; if (p) tag.style.transform = `translate(${p[0] * SCR.w - SCR.l}px,${p[1] * SCR.h - SCR.t}px)`; } else tag.hidden = true;
   if (hudT > .25) { hudT = 0; hud(); music(); runOut(); if (UI.cur && !down && !typing()) { UI.t = (UI.t || 0) + 1; if (UI.t % 8 === 0 && VIEWS[UI.cur].live) render(); } }
   if (saveT > 6) { saveT = 0; save(); }
 }
@@ -181,7 +192,7 @@ function begin(fresh) { if (fresh) { const me0 = S && S.me; newState(); if (me0)
 function boot(hot) {
   const s = hot && hot.v === 1 ? hot : load(); if (s) adopt(s); else newState();
   $('#go').dataset.a = s ? 'start' : 'fresh'; $('#go').textContent = s ? `Continue, day ${Math.floor(S.day)}${S.loop ? `, run ${S.loop + 1}` : ''}` : 'Move in'; $('#again').hidden = !s;
-  W3.init(cv); try { const q = +localStorage.getItem('bare-metal-q') || 0; if (q) W3.setQual(q); } catch (e) {} const rs = () => W3.resize(innerWidth, innerHeight); W3.build(); W3.title(); rs(); addEventListener('resize', () => { const g = GP.on && !GP.on.over && GP.on.G.id, was = g && GP.on.W > GP.on.H, c = $('#gcv'); rs(); if (g && c && was !== (c.parentNode.clientWidth > c.parentNode.clientHeight)) gameStart(g); if (W3.benchOn) W3.benchDraw(B.sel); }); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); netPush(1); AC?.suspend?.(); } else AC?.resume?.(); });
+  W3.init(cv); try { const q = +localStorage.getItem('bare-metal-q') || 0; if (q) W3.setQual(q); } catch (e) {} W3.build(); W3.title(); fitScreen(1); for (const k of ['resize', 'orientationchange', 'pageshow', 'focus']) addEventListener(k, () => { fitScreen(); for (const t of [60, 300, 900]) setTimeout(fitScreen, t); }); window.visualViewport?.addEventListener('resize', () => fitScreen()); addEventListener('pagehide', save); document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); netPush(1); AC?.suspend?.(); } else AC?.resume?.(); });
   $('#loading').hidden = true; $('#menu').hidden = false; requestAnimationFrame(loop); NET.rec = (() => { try { return JSON.parse(localStorage.getItem(NKEY)); } catch (e) { return null; } })(); titleNet(); netHello();
 }
 // the start screen: a door for the second player, and a note when the newest save came from another phone

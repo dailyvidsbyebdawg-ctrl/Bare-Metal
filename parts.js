@@ -1,4 +1,6 @@
 // Detailed part models with physically based materials. 1 unit = 10 cm. Each model is built once,
+// the screen as it really is right now, measured from the 3D view itself, plus the notch and home bar margins
+const SCR = { w: innerWidth, h: innerHeight, l: 0, t: 0 };
 // merged down to a few meshes, then cloned, so detail stays cheap on a phone.
 const W3 = {};
 {

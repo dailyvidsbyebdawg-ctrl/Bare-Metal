@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Bare Metal</title>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..112,500..900&family=Nunito:wght@600..900&family=Barlow+Condensed:ital,wght@1,700;1,800&family=IBM+Plex+Mono:wght@500;600&display=swap">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="ui.css">
@@ -14,12 +14,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bare Metal">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#0d2a30">
 <meta name="description" content="Build AI computers, from a studio apartment to a server farm. A 3D game for your phone or computer.">
 </head>
 <body class="title">
 <canvas id="view" aria-label="Your place, in 3D"></canvas>
+<div id="safe">
 <div id="hud">
   <div id="bar"><div class="top"><div><div id="cash">$460</div><div id="net"></div></div><div id="when"><div id="day"></div><small id="time"></small></div><button id="spd" data-a="speed" aria-label="Game speed">1x</button></div>
     <div class="g2"><div class="gauge" id="gp"><span>Power <b id="pwt"></b></span><div><i id="pw"></i></div></div><div class="gauge" id="gt"><span>Room <b id="tpt"></b></span><div><i id="tp"></i></div></div></div></div>
@@ -45,6 +46,7 @@
 <div id="fin" hidden></div>
 <div id="title"><div><h1>Bare Metal</h1><p class="sub">The world’s on lockdown and parts are sold out. You have one apartment, one outlet and $460. Build the best AI anyway.</p></div>
   <div><p id="loading">Unpacking boxes…</p><div id="menu" hidden><button class="btn pri" id="go"></button><button class="btn" id="again" data-a="fresh" hidden>New game</button><button class="btn" id="tnet" data-a="tnet" hidden>Join someone’s street</button><p>Left thumb walks, right thumb looks. On a computer: WASD, drag, and E.</p></div></div></div>
+</div>
 <script src="lib/three.min.js"></script>
 <script src="config.js"></script>
 <script src="specs.js"></script>

@@ -78,7 +78,7 @@ function openPanel(k, arg = null, dev, keep) {
 function goBack() { const h = UI.hist.pop(); if (!h && UI.dev === 'box') return closePanel(); if (!h) return UI.cur === 'home' || UI.cur === 'desktop' ? closePanel() : openPanel(UI.dev === 'pc' ? 'desktop' : 'home', null, UI.dev, 1); openPanel(h[0], h[1], BOX.includes(h[0]) ? 'box' : UI.dev === 'box' ? UI.from || (PC_ONLY.includes(h[0]) ? 'pc' : 'phone') : UI.dev, 1); $('#sheet-body').scrollTop = h[2]; }
 function closePanel() { Object.assign(UI, { cur: null, dev: null, list: null, hist: [] }); document.body.classList.remove('panel'); snd('tap'); }
 // roomy screens get floating windows; a phone held sideways gets its own compact layout
-const isWide = () => innerWidth > 820 && innerHeight > 500, isLand = () => innerHeight <= 500 && innerWidth > innerHeight;
+const isWide = () => SCR.w > 820 && SCR.h > 500, isLand = () => SCR.h <= 500 && SCR.w > SCR.h;
 // the speed control sits in every menu, so you never have to back out to pause or skip ahead
 const spdIn = () => speed ? speed + 'x' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 5v14M15.500 5v14" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
 const spdBtn = () => `<button class="spd ${speed ? '' : 'off'}" data-a="speed" aria-label="Game speed, ${speed ? speed + ' times' : 'paused'}">${spdIn()}</button>`;
@@ -108,7 +108,7 @@ function toast(kind, msg, act) { S.log ||= []; S.log.unshift([S.day, msg, kind])
 
 /* ---------- workbench ---------- */
 const B = { sel: null, res: null };
-function openBench(m) {
+function openBench(m) { W3.benchHome();
   if (VISIT || W3.OUT.on) return toast('info', 'Your workbench is at home.'); closePanel(); S.bench ||= emptyBuild(); S.bench.fan ||= []; if (m) { if (S.bench.case) { toast('warn', 'Clear the workbench first. There’s a build on it.'); } else { S.bench = m.parts; S.benchName = m.name; S.benchDesk = !!m.desk; S.benchKeep = { jobs: m.jobs, limit: m.limit, dust: m.dust, look: m.look }; S.machines = S.machines.filter(x => x !== m); bump(); } }
   if (!S.bench.case) { S.benchDesk = false; S.benchName = ''; S.benchKeep = null; }
   B.sel = null; B.res = null; B.kind = null; W3.benchOn = true; W3.benchLive = false; document.body.classList.add('bench'); W3.benchDraw(); benchUI();
