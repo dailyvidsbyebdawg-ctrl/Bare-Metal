@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const usd = n => { const a = Math.abs(n), s = a >= 1e9 ? (a / 1e9).toFixed(2) + 'B' : a >= 1e6 ? (a / 1e6).toFixed(a < 1e7 ? 2 : 1) + 'M' : a >= 1e5 ? Math.round(a / 1e3) + 'k' : Math.round(a).toLocaleString('en-US'); return (n < 0 && s !== '0' ? '−$' : '$') + s; };
 const kwf = k => k < 1 ? Math.round(k * 1000) + ' W' : k < 1000 ? k.toFixed(k < 10 ? 2 : k < 100 ? 1 : 0) + ' kW' : (k / 1000).toFixed(2) + ' MW';
-const clock = d => { const m = Math.floor(d % 1 * 1440); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60 / 10) * 10).padStart(2, '0')}`; };
+
 const ic = (p, f) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const I = {
   paste: ic('<path d="M4 20l4-4M7 13l4 4 7-7-4-4zM14 6l4 4M16.5 7.500L20 4M18.500 2.500l3 3"/>'), crew: ic('<circle cx="8.500" cy="8" r="3.400"/><path d="M2.500 20c0-4 2.600-6.200 6-6.200s6 2.200 6 6.200"/><path d="M15 5a3.300 3.300 0 0 1 0 6.300M17.500 14.200c2.500.6 4 2.700 4 5.800"/>'),
@@ -81,8 +81,9 @@ function closePanel() { Object.assign(UI, { cur: null, dev: null, list: null, hi
 // roomy screens get floating windows; a phone held sideways gets its own compact layout
 const isWide = () => SCR.w > 820 && SCR.h > 500, isLand = () => SCR.h <= 500 && SCR.w > SCR.h;
 // the speed control sits in every menu, so you never have to back out to pause or skip ahead
-const spdIn = () => speed ? speed + 'x' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 5v14M15.500 5v14" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
-const spdBtn = () => `<button class="spd ${speed ? '' : 'off'}" data-a="speed" aria-label="Game speed, ${speed ? speed + ' times' : 'paused'}">${spdIn()}</button>`;
+const spdIn = () => (speed || spd0) + 'x', spdSay = () => speed ? `Game speed, ${speed} times. Tap to change` : `Paused. Tap to go on at ${spd0} times speed`;
+const pzIn = () => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${speed ? 'M8.500 5.500v13M15.500 5.500v13' : 'M8.500 6l9 6-9 6z'}" fill="${speed ? 'none' : 'currentColor'}" stroke="currentColor" stroke-width="${speed ? 4 : 2.500}" stroke-linecap="round" stroke-linejoin="round"/></svg>`, pzSay = () => speed ? 'Pause the game' : 'Resume the game';
+const spdBtn = () => `<span class="tcl"><button class="pz ${speed ? '' : 'off'}" data-a="hold" aria-label="${pzSay()}">${pzIn()}</button><button class="spd ${speed ? '' : 'off'}" data-a="speed" aria-label="${spdSay()}">${spdIn()}</button></span>`;
 function chrome() {
   const k = UI.cur, site = siteOf(k), st = STUDIO[k] || LABPG.includes(k) || BIZPG.includes(k), stem = ['stem', 'game', 'mypc', 'play'].includes(k), head = $('#sheet-head'), foot = $('#sheet-foot'), t = VIEWS[k].t, box = UI.dev === 'box', pc = UI.dev === 'pc';
   // the way out is always the first thing in the top left corner, with Back right beside it

@@ -317,6 +317,7 @@ function refreshStock(truck) {
   for (const k of Object.keys(KINDS)) { if (k === 'gpu' && twist('scrap')) continue; const p = all.filter(p => p.kind === k && !banned(p)).sort((a, b) => a.neu - b.neu)[0]; if (p && !Object.keys(S.stock).some(id => P[id].kind === k)) add(p); }
 }
 const stockOf = id => P[id].kind === 'paste' ? P[id].neu ? 99 : 0 : S.stock && !Array.isArray(S.stock) ? S.stock[id] || 0 : 0;
+const clock = d => { const m = Math.floor(d % 1 * 1440); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60 / 10) * 10).padStart(2, '0')}`; };
 const news = t => { (S.news ||= []).unshift([S.day, t]); S.news.length = Math.min(12, S.news.length); };
 function makeListing(p, pump) {
   const r = Math.random(), g = p.kind === 'gpu';

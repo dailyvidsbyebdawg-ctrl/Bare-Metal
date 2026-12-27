@@ -19,7 +19,7 @@ small{font-size:13.5px;color:var(--dim);display:block;line-height:1.35}p{margin:
 #hud{position:fixed;inset:0;pointer-events:none;transition:opacity .2s}#hud button,#toasts>*{pointer-events:auto}
 #bar{position:absolute;top:10px;left:10px;right:10px;max-width:560px;margin:auto;background:var(--case);border-radius:12px;padding:9px 12px 10px;box-shadow:inset 0 2px 0 #f6f2e8,0 3px 0 #a79f8e,0 8px 22px rgba(0,0,0,.25)}
 #bar .top{display:flex;align-items:center;gap:12px}#cash{font-size:25px;font-weight:800;line-height:1}#net{font-size:13.5px;font-weight:700;color:var(--ok)}#when{margin-left:auto;text-align:right;line-height:1.15;font-weight:700}#when small{font-weight:600}
-#spd{min-width:58px;min-height:44px;border:0;border-radius:8px;background:var(--deep);color:#e9f4f1;font-weight:800;padding:0 8px}
+
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:7px}.gauge{font-size:13px;font-weight:700}.gauge span{display:flex;justify-content:space-between}.gauge div,.meter{height:7px;border-radius:4px;background:#b9b19f;overflow:hidden;margin-top:3px}.gauge i,.meter i{display:block;height:100%;background:var(--teal);border-radius:4px}.hot i{background:var(--red)}.gauge.hot{color:var(--red)}
 #goal{position:absolute;top:104px;left:10px;right:10px;max-width:560px;margin:auto;color:#fff;font-weight:700;font-size:15px;line-height:1.3;padding:9px 13px;border-radius:9px;background:rgba(14,63,70,.88)}
 #runw{position:absolute;right:12px;bottom:176px;width:148px;text-align:left;border:0;border-radius:10px;padding:8px 11px 10px;background:var(--deep);color:#fff;font-weight:700;font-size:14px}#runw span{display:flex;justify-content:space-between;gap:6px}#runn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#runw div{height:6px;margin-top:6px;border-radius:3px;background:#2b636b;overflow:hidden}#runw div i{display:block;height:100%;background:var(--gold)}#runw.alert{background:var(--red)}#runw.alert div{background:#8f2114}
@@ -53,7 +53,7 @@ body.panel #toasts{top:auto;bottom:78px}body.bench #toasts{top:70px}
 #bench .x{position:fixed;left:12px;top:12px;box-shadow:0 3px 12px rgba(0,0,0,.35)}
 /* a phone held sideways */
 @media(max-height:500px) and (orientation:landscape){
-#bar{display:flex;align-items:center;gap:16px;top:8px;max-width:none;padding:5px 7px 6px 13px}#bar .top{display:contents}#cash{font-size:22px}#net{font-size:13px;line-height:1.2}.g2{order:1;flex:1;margin:0;gap:16px;max-width:380px}#when{order:2;font-size:15px}#when small{display:inline;margin-left:5px}#spd{order:3}
+#bar{display:flex;align-items:center;gap:16px;top:8px;max-width:none;padding:5px 7px 6px 13px}#bar .top{display:contents}#cash{font-size:22px}#net{font-size:13px;line-height:1.2}.g2{order:1;flex:1;margin:0;gap:16px;max-width:380px}#when{order:2;font-size:15px}#when small{display:inline;margin-left:5px}#tcl{order:3}
 #goal{left:10px;right:auto;top:70px;width:250px;margin:0;font-size:14px;padding:8px 11px}#runw{right:10px;top:70px;bottom:auto;width:152px}#jobw{left:auto;right:10px;top:132px;bottom:auto;width:152px}
 #phone{right:12px;bottom:14px;width:58px;height:58px}#use{right:84px;bottom:14px;max-width:none;min-height:58px;padding:8px 22px}#stick{left:82px;top:calc(100% - 78px)}
 #toasts{left:272px;right:174px;top:70px;margin:0;max-width:none}body.panel #toasts{left:auto;right:12px;top:auto;bottom:12px;width:300px}body.bench #toasts{left:134px;right:340px;top:12px}.playing #toasts{left:auto;right:12px;top:62px;bottom:auto;width:180px}.toast{font-size:14px;padding:8px 12px}
