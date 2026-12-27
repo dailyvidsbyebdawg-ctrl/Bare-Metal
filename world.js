@@ -37,11 +37,11 @@
     const g = new T.PMREMGenerator(R), t = g.fromScene(s, .03).texture; g.dispose(); return t;
   }
   W3.init = canvas => {
-    R = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); R.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75)); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1; W3.R = R;
+    R = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); R.setPixelRatio(Math.min(devicePixelRatio || 1, 1.75)); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1; W3.R = R; { const S0 = R.shadowMap, r0 = S0.render; S0.render = (...a) => { const on = S0.enabled && (S0.autoUpdate || S0.needsUpdate) && W3.shadowLow; if (on) W3.shadowLow(1); r0.apply(S0, a); if (on) W3.shadowLow(0); }; }
     env = makeEnv(); scene = new T.Scene(); scene.environment = env; cam = new T.PerspectiveCamera(58, 1, .1, 140); W3.cam = cam;
     hemi = new T.HemisphereLight('#fff6e6', '#6d5a4c', 1.2); scene.add(hemi);
     sun = new T.DirectionalLight('#fff', 2); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .025; sun.shadow.radius = 4; Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 40 }); scene.add(sun, sun.target);
-    player = makePerson(meBody()); scene.add(player); initBench(); W3.hookVisit();
+    player = W3.pack(makePerson(meBody())); scene.add(player); initBench(); W3.hookVisit();
   };
 
   /* ---------- the player ---------- */
@@ -547,7 +547,7 @@
   W3.rebuild = () => { const p = pos.clone(), y = yaw, q = pitch, d = dist; W3.build(); pos.copy(p); yaw = y; pitch = q; dist = d; };
   // hides everything that belongs to the apartment while you're outside
   let hid = []; W3.showHome = v => { if (v) { for (const o of hid) o.visible = true; hid = []; } else for (const o of scene.children) if (o.visible && !o.isLight && o !== player && o !== W3.OUT.town && !o.userData.out) { o.visible = false; hid.push(o); } sun.shadow.camera.left = sun.shadow.camera.bottom = v ? -7 : -13; sun.shadow.camera.right = sun.shadow.camera.top = v ? 7 : 13; sun.shadow.camera.updateProjectionMatrix(); };
-  W3.meNew = () => { if (!player) return; scene.remove(player); player = makePerson(meBody()); player.position.copy(pos); scene.add(player); };
+  W3.meNew = () => { if (!player) return; scene.remove(player); player = W3.pack(makePerson(meBody())); player.position.copy(pos); scene.add(player); };
   W3.playerG = () => player; W3.setView = (y, q, d) => { if (y !== undefined) yaw = y; if (q !== undefined) pitch = q; if (d !== undefined) dist = d; };
   const rayC = new T.Raycaster(), v2 = new T.Vector2(); W3.ray = (x, y) => { cam.updateMatrixWorld(); rayC.setFromCamera(v2.set(x / SCR.w * 2 - 1, 1 - y / SCR.h * 2), cam); return rayC.ray; };
   W3.project = (x, y, z) => { tmp.set(x, y, z).project(cam); return tmp.z < 1 ? [(tmp.x + 1) / 2, (1 - tmp.y) / 2] : null; };

@@ -118,12 +118,17 @@ function bizTick(dt) {
   B.peak = Math.max(B.peak, payers(B)); if (B.stage < 4 && payers(B) >= STAGE[B.stage + 1] && S.day > 6) bizUp();
 }
 function bizUp() { const B = bz(); B.stage++; B.stageD = S.day; if (B.stage === 2 && !B.name) B.name = `${(topIn('chat') || liveModels()[0]).name.replace(/[-\s]?\d.*$/, '')} Chat`.slice(0, 20); fixPlans(); bizAuto(); emit('good', ['', '', 'Enough people pay for your models to open your own app. It’s ready to name, and it has a free plan now.', 'Developers want in. You can now sell access to your models by the token.', 'You’re big enough for a Pro plan and business customers.'][B.stage], 'open:biz'); }
+function priceWar(w, mk) {
+  const B = bz(), p = appHelp(), cut = Math.round((1 - mk) * 100); B.mk = p ? +(1 - (1 - mk) * (1 - keepDevs(p))).toFixed(2) : mk; B.mkT = S.day + rnd(4, 7); B.mkW = w; news(`${w} cuts its prices for developers by ${cut}%. “We just felt like it,” says a spokesperson.`);
+  if (B.auto && !B.man.api) bizAuto(); if (p) return didIt(p, `talked most of your developers into staying after ${w} cut its prices by ${cut}%`); emit('info', `${w} just cut its API prices.${B.auto && !B.man.api ? ' Autopilot matched them for now.' : ' Developers are comparing.'}`, 'open:biz');
+}
 function bizDawn() {
   const B = bz(); if (!B.line.length) return; reServe(); fixPlans(); bizAuto(); const n = bizNow(); B.hist.push([Math.round(crowdN(B)), Math.round(n.tot)]); if (B.hist.length > 30) B.hist.shift();
   if (B.mk < 1 && S.day > B.mkT) { B.mk = 1; if (B.auto && !B.man.api) bizAuto(); }
+  if (B.pw && S.day >= B.pw.d) { const q = B.pw; B.pw = 0; if (B.stage > 2 && B.mk === 1) priceWar(q.w, q.mk); }
   if (B.stage < 2) return; if (!B.ev) B.ev = S.day + rnd(3, 6); if (S.day < B.ev) return; B.ev = S.day + rnd(7, 13); const r = Math.random();
-  if (B.stage > 2 && r < .5 && B.mk === 1) { B.mk = pick([.68, .75, .82]); B.mkT = S.day + rnd(4, 7); const w = S.riv ? pick(RIV.slice(3, 10)).lab : 'A rival lab'; B.mkW = w; news(`${w} cuts its prices for developers by ${Math.round((1 - B.mk) * 100)}%. “We just felt like it,” says a spokesperson.`); if (B.auto && !B.man.api) bizAuto(); emit('info', `${w} just cut its API prices.${B.auto && !B.man.api ? ' Autopilot matched them for now.' : ' Developers are comparing.'}`, 'open:biz'); }
-  else if (B.plans.plus.lim > 1) { B.hv = S.day + rnd(3, 5); emit('info', 'A few subscribers are running your app day and night. It’s using up your servers.', 'open:biz'); }
+  if (B.stage > 2 && r < .5 && B.mk === 1) { const w = S.riv ? pick(RIV.slice(3, 10)).lab : 'A rival lab', mk = pick([.68, .75, .82]), p = appHelp(); if (p) { B.pw = { w, mk, d: S.day + .9 }; didIt(p, `heard ${w} will cut its API prices tomorrow, and is calling your developers`); } else priceWar(w, mk); }
+  else if (B.plans.plus.lim > 1) { const p = appHelp(); B.hv = S.day + rnd(3, 5) * (p ? .45 : 1); if (p) didIt(p, 'asked a few people who never log off to take a break'); else emit('info', 'A few subscribers are running your app day and night. It’s using up your servers.', 'open:biz'); }
 }
 const bizRev = () => bizNow().tot;
 
