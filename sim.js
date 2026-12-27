@@ -180,7 +180,7 @@ function post(b) {
     const k = P[bad.id].kind;
     const led = { psu: '', board: '00', cpu: '00', ram: '55', gpu: 'd6', storage: 'A2', cooler: 'E1', fan: 'E2' }[k];
     const sym = { psu: 'Nothing. Not even a fan twitch.', board: 'Lights come on, then the board sits there dead.', cpu: 'CPU debug light stays red.', ram: 'Three long beeps. Memory not detected.', gpu: 'It boots to a black screen with the VGA light on.', storage: 'Reaches the BIOS, but no drive shows up.', cooler: 'CPU fan error, instant shutdown.', fan: 'It runs, but one case fan just sits there.' }[k];
-    return { ok: false, led: led || 'no light', msg: `${sym} The ${P[bad.id].name} is dead. Take it out and claim a refund from Inventory.`, bad };
+    return { ok: false, led: led || 'no light', msg: `${sym} The ${P[bad.id].name} is dead. Take it out and claim a refund from Spare parts.`, bad };
   }
   const need = peakDraw(b), w = P[b.psu.id].w;
   if (need > w) return { ok: false, led: 'OCP', msg: `It boots, then cuts out under load. This build can pull ${need} W and the power supply is rated for ${w} W.` };
@@ -508,7 +508,7 @@ function dawn() {
   }
   if (S.fx.suit && S.day > S.fx.suit) { S.fx.suit = 0; const f = Math.round(Math.max(200, S.cash * .18)); S.cash -= f; S.hype *= .85; emit('bad', `A publisher’s lawyers noticed the ebook torrent. You settle for $${f.toLocaleString()}.`); }
   if (S.crew) crewDawn(); if (typeof dawnPets === 'function') dawnPets(); if (typeof folksDawn === 'function') folksDawn(); 
-  if (!S.cat && S.day > 3 && S.day > (S.catNo || 0) && !S.catAsk) { S.catAsk = 1; emit('info', 'Something is meowing outside your front door. Check your messages.'); }
+  if (!S.cat && S.day > (S.stat.runs && S.place < 1 && !S.loop ? 6.5 : 3) && (S.stat.runs || S.day > 10) && S.day > (S.catNo || 0) && !S.catAsk) { S.catAsk = 1; emit('info', 'Something is meowing outside your front door. Check your messages.'); }
   newContracts();
   if (S.day > S.nextEvent) { S.nextEvent = S.day + rnd(3, 6); worldEvent(); }
 }
@@ -586,7 +586,7 @@ function doGig(right) { S.gigDay = S.day; S.gigN++; const v = right ? Math.round
 /* ---------- contracts ---------- */
 function newContracts() {
   S.contracts = (S.contracts || []).filter(c => c.exp > S.day);
-  if (S.stat.runs < 1 || S.contracts.length >= 3 || Math.random() > .5) return;
+  if (S.stat.runs < (S.place < 1 && !S.loop ? 2 : 1) || S.contracts.length >= 3 || Math.random() > .5) return;
   const ks = Object.keys(NICHES).filter(k => !NICHES[k].tech || has(NICHES[k].tech)), [who, k] = pick(CLIENTS.filter(c => !S.contracts.some(x => x.who === c[0]))), min = Math.round(S.stat.best + rnd(-3, 5)), niche = pick(ks);
   S.contracts.push({ id: uid(), who, niche, min, pay: Math.round(baseDemand(min) * NICHES[niche].mult * k * rnd(.45, .75) / 10) * 10, exp: S.day + rnd(8, 14) });
   emit('soc', `${who} wants a custom ${NICHES[niche].name.toLowerCase()}. See Messages.`);

@@ -12,7 +12,7 @@ function love(n) { const c = S.cat, l = bondLv(c); c.xp += n; if (bondLv(c) > l)
 // called once per tick and once per morning
 function tickPets(dt) { tickTank(dt); const c = S.cat; if (!c) return; c.food = clamp(c.food - dt * .32 + (c.own.feeder && c.food < .55 ? dt * 4 : 0), 0, 1); c.fun = clamp(c.fun - dt * .36, 0, 1); }
 function dawnPets() {
-  dawnTank(); const c = S.cat; if (!S.tanks.length && S.day > 1.6 && S.day > (S.fishNo || 0) && !S.fishAsk) { S.fishAsk = 1; emit('info', 'Mrs. Okafor has something for you. Check your messages.'); }
+  dawnTank(); const c = S.cat; if (!S.tanks.length && S.day > (S.place < 1 && !S.loop ? 4.4 : 1.6) && (S.stat.runs || S.day > 10) && S.day > (S.fishNo || 0) && !S.fishAsk) { S.fishAsk = 1; emit('info', 'Mrs. Okafor has something for you. Check your messages.'); }
   if (!c) return; if (c.food < .15) emit('info', `${c.name} is sitting next to an empty bowl, staring at you.`);
   if (c.food > .4 && c.fun > .35 && bondLv(c) > 1 && Math.random() < .1 + bondLv(c) * .022) { const v = 5 + Math.floor(Math.random() * 6 * bondLv(c)), g = pick(['bug', 'cash', 'part', 'part', 'cash']); if (g === 'part') { const id = pick(S.place < 2 ? ['d4-8', 'f-p12', 'f-redux', 'ssd240', 'stock'] : ['d4-16', 'f-a12', 'ssd480', 'f-t30', 'nvme2']); if (P[id]) { S.inv.push({ uid: uid(), id, wear: .2 }); emit('good', `${c.name} dragged in a present: ${P[id].name}. You decide not to ask.`); return; } } if (g === 'bug') emit('info', `${c.name} left a dead moth on your keyboard. It’s the thought that counts.`); else { S.cash += v; emit('good', `${c.name} fished ${usd(v)} out from under the fridge.`); } }
 }

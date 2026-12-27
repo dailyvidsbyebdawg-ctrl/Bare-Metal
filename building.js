@@ -60,7 +60,7 @@ function nbNext() {
 }
 function nbTick(dt) {
   S.nb ||= nbNew(); S.rt = (S.rt || 0) + dt; NBUI.free = busyNow() ? 0 : (NBUI.free || 0) + dt; const v = S.visit;
-  if (!v) { bellHide(); if (socGap() > 1e6 || S.job || S.tripped || NBUI.free < 14 || S.rt < (S.nb.rt ??= S.rt + 150)) return; const id = nbNext(); if (!id) { S.nb.rt = S.rt + 20; return; } if (id !== 'roof') S.nb.p[id] ||= { s: 0, next: 0, h: 0, log: [] }; S.visit = { id, d: S.day, t: 0, n: 0 }; return; }
+  if (!v) { bellHide(); if (socGap() > 1e6 || !settled(2) || S.job || S.tripped || NBUI.free < 14 || S.rt < (S.nb.rt ??= S.rt + 150)) return; const id = nbNext(); if (!id) { S.nb.rt = S.rt + 20; return; } if (id !== 'roof') S.nb.p[id] ||= { s: 0, next: 0, h: 0, log: [] }; S.visit = { id, d: S.day, t: 0, n: 0 }; return; }
   if (v.open) { if ($('#talk').hidden && UI.cur !== 'fix') v.open = 0; return; }
   v.t = (v.t || 0) + dt; if (!v.n || (v.n === 1 && v.t > RING2)) { v.n = (v.n || 0) + 1; bellShow(v); } if (NBUI.bell && (NBUI.bell -= dt) <= 0) bellHide(); if (v.t > LEAVES) nbLeave(1);
 }
