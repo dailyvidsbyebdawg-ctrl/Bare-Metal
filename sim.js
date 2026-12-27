@@ -51,12 +51,12 @@ function setJob(m, k, v) {
 }
 const hungry = () => liveModels().slice().sort((a, b) => (serveInfo(b).dem - serveInfo(b).inc) - (serveInfo(a).dem - serveInfo(a).inc))[0]; // the released model losing the most money to slow servers
 const servers = id => memo('sp' + id, () => { const x = modelById(id), ms = S.machines.filter(m => running(m) && m.jobs.serve.includes(id)), need = x ? serveVram(x) : 0, v = ms.map(m => rawSpeed(m).srv), solo = ms.every(m => vramOf(m) >= need), vram = ms.reduce((a, m) => a + vramOf(m), 0); return { ms, need, vram, base: Math.max(1e-6, ...v, v.reduce((a, q) => a + q, 0) * (solo ? 1 : netEff(ms.length))) }; });
-const trainers = () => memo('tp', () => { const ms = S.machines.filter(m => running(m) && m.jobs.train); return { ms, vram: ms.reduce((a, m) => a + vramOf(m), 0) }; });
+const trainers = () => memo('tp', () => { const ms = S.machines.filter(m => running(m) && m.jobs.train); return { ms, vram: ms.reduce((a, m) => a + trainMem(m), 0) }; });
 // what a machine is doing, how much of the GPU each job wants, and what that does to its speed
 function loadPlan(m) {
   return memo(m, () => {
     const o = { items: [], total: 0, vram: 0, share: 1, spill: 1, load: .12 }, V = vramOf(m); if (!running(m)) return Object.assign(o, { load: 0 }); const solo = m.desk && deskGame && S.gamePause;
-    if (m.jobs.train && !solo) { const r = S.run, live = r && !r.paused; o.items.push({ k: 'train', name: r ? r.d.name : '', want: r ? live ? TRAIN_LOAD : .05 : 0, vram: r ? Math.min(V, trainVram(r.d).total * V / Math.max(1, trainers().vram)) : 0 }); }
+    if (m.jobs.train && !solo) { const r = S.run, live = r && !r.paused; o.items.push({ k: 'train', name: r ? r.d.name : '', want: r ? live ? TRAIN_LOAD * trainPart(m) : .05 : 0, vram: r ? Math.min(V, trainVram(r.d).total * trainMem(m) / Math.max(1, trainers().vram)) : 0 }); }
     if (!solo) for (const id of m.jobs.serve) { const x = modelById(id); if (!x) continue; const p = servers(id), can = p.vram >= p.need; o.items.push({ k: 'serve', id, name: x.name, want: can ? Math.max(.04, clamp(serveNeed(x) / p.base, 0, 1)) : .1, vram: V >= p.need ? p.need : Math.min(V, p.need * V / Math.max(1, p.vram)) }); }
     if (m.desk && deskGame) o.items.push({ k: 'game', name: 'Your game', want: deskGame.gu, vram: deskGame.v });
     for (const i of o.items) { o.total += i.want; o.vram += i.vram; o.load += { train: .88 / TRAIN_LOAD, serve: .72, game: .85 }[i.k] * i.want; }
@@ -69,7 +69,7 @@ function loadPlan(m) {
 }
 const jobEff = (m, k, id) => { const i = loadPlan(m).items.find(x => x.k === k && (k !== 'serve' || x.id === id)); return i ? i.eff : 0; };
 // before a run starts, estimate how much of the machine training would get next to its other jobs
-const trainEff = m => { if (S.run && m.jobs.train && running(m)) return jobEff(m, 'train'); const t = TRAIN_LOAD + loadPlan(m).items.reduce((a, i) => a + (i.k === 'serve' ? i.want : 0), 0); return t > 1 ? .94 / t : 1; };
+const trainEff = m => { if (S.run && m.jobs.train && running(m)) return jobEff(m, 'train'); const t = TRAIN_LOAD * trainPart(m) + loadPlan(m).items.reduce((a, i) => a + (i.k === 'serve' ? i.want : 0), 0); return t > 1 ? .94 / t : 1; };
 const partsOf = q => [q.case, q.board, q.cpu, q.cooler, ...q.ram, ...q.gpu, q.psu, q.storage, ...(q.fan || [])].filter(Boolean);
 /* ---------- airflow ---------- */
 // A case's own fans stay with it until you take them out. case.out lists the mounts you've emptied, and mt is the mount a fan of yours sits in
@@ -87,7 +87,12 @@ const noiseOf = m => { if (m.sys) return 78; const l = loadOf(m), b = m.parts, d
 const gpusOf = m => m.sys ? Array(P[m.sys].n).fill(0) : m.parts.gpu.map(g => P[g.id]);
 const vramOf = m => m.sys ? P[m.sys].vram : m.parts.gpu.filter(g => !g.dead).reduce((a, g) => a + P[g.id].vram, 0);
 const cardsOf = m => m.sys ? P[m.sys].n : m.parts.gpu.length;
-const genOf = m => m.sys ? P[m.sys].gen : Math.min(...m.parts.gpu.map(g => P[g.id].gen));
+// Cards only train together when they speak the same language: CUDA for NVIDIA, ROCm for AMD, oneAPI for Intel.
+// The strongest team in the PC does the training. Slower cards from the same brand join in only when they help, but always lend their memory.
+const crewOf = m => m.sys ? null : m.id ? memo('cw' + m.id, () => crewUp(m.parts)) : crewUp(m.parts);
+const trainMem = m => { if (m.sys || S.run && S.run.old) return vramOf(m); const c = crewOf(m); return m.parts.gpu.reduce((a, g) => a + (!g.dead && P[g.id].brand === c.brand ? P[g.id].vram : 0), 0); };
+const trainPart = m => { const r = m.sys ? 0 : rawSpeed(m); return r && r.r > r.s ? r.s / r.r : 1; }; // how much of the PC's muscle a training run ties up
+const genOf = m => { if (m.sys) return P[m.sys].gen; const c = crewOf(m); return c.ix.length ? Math.min(...c.ix.map(i => P[m.parts.gpu[i].id].gen)) : Math.min(...m.parts.gpu.map(g => P[g.id].gen)); };
 /* ---------- tuning: every chip is a little different ---------- */
 // m.oc and m.mem are clock offsets in %, m.uv is how far the voltage is lowered in %, m.limit is the power limit
 const lotto = (x, k) => { let h = Math.imul((x.uid | 0) * 7 + k * 101 + 13, 2654435761) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; return (h >>> 0) / 4294967296; };
@@ -134,41 +139,56 @@ function lanesOf(bd, cpu, n) {
 }
 function linksOf(b) { const bd = P[b.board.id], cpu = P[b.cpu.id]; return lanesOf(bd, cpu, b.gpu.length).map((n, i) => { const p = P[b.gpu[i].id], [g, x] = String(p.pcie).split(' x'), l = Math.min(n, +x || 16), gen = Math.min(bd.pcie, Math.floor(+g) || 3); return { l, gen, gb: l * PCGB[gen], need: p.spd }; }); }
 // cards training together swap results after every step, so the slowest link holds everyone up. Faster cards need faster links
-const linkF = b => { if (!b.gpu.length) return 1; const L = linksOf(b), w = Math.max(...L.map(x => x.need / x.gb)); return 1 / (1 + w * (L.length > 1 ? .13 : .015)); };
+const linkF = (b, ix) => { if (!b.gpu.length) return 1; let L = linksOf(b); if (ix) L = L.filter((x, i) => ix.includes(i)); const w = Math.max(...L.map(x => x.need / x.gb)); return 1 / (1 + w * (L.length > 1 ? .13 : .015)); };
 const vendor = b => b === 'NVIDIA' ? 1 : has('rocm') ? .95 : .6;
+// how well a set of cards in one PC works together
+function teamF(b, ix) {
+  const g = ix.map(i => P[b.gpu[i].id]), cores = P[b.cpu.id].cores, ram = b.ram.reduce((a, r) => a + P[r.id].gb, 0), mem = g.reduce((a, p) => a + p.vram, 0);
+  const cf = cores < g.length * 3 ? .85 : 1, rf = ram < mem ? .88 : 1, lf = linkF(b, ix), v = vendor(g[0].brand);
+  return { ix, cf, rf, lf, brand: g[0].brand, s: g.reduce((a, p) => a + p.spd, 0) * v * cf * rf * lf, srv: g.reduce((a, p) => a + srvSpeed(p), 0) * v * cf * rf * (g.length > 1 ? lf ** .4 : lf), gen: Math.min(...g.map(p => p.gen)) };
+}
+function crewUp(b) {
+  const by = {}; b.gpu.forEach((x, i) => (by[P[x.id].brand] ||= []).push(i)); const teams = [];
+  for (const k in by) { const L = by[k].sort((p, q) => P[b.gpu[q].id].spd - P[b.gpu[p].id].spd); let s = null, v = 0; for (let n = 1; n <= L.length; n++) { const t = teamF(b, L.slice(0, n)), w = t.s * (t.gen >= 4 && has('fp8') ? 1.35 : 1); if (!s || w > s.w) s = { ...t, w }; v = Math.max(v, t.srv); } teams.push({ ...s, srv: v, all: L }); }
+  teams.sort((p, q) => q.s - p.s); const t = teams[0] || { ix: [], cf: 1, rf: 1, lf: 1, s: 0, srv: 0, all: [] };
+  return { ...t, n: teams.length, r: teams.reduce((a, x) => a + x.s, 0), srv: Math.max(0, ...teams.map(x => x.srv), teams.length > 1 ? teams.reduce((a, x) => a + x.srv, 0) * .85 : 0) };
+}
+const andL = L => L.length < 2 ? L.join('') : L.slice(0, -1).join(', ') + ' and ' + L[L.length - 1];
+// what each card in a PC ends up doing, in plain words
+function cardJobs(b) { const c = crewUp(b), L = linksOf(b); return b.gpu.map((x, i) => ({ x, p: P[x.id], l: L[i].l, k: c.ix.includes(i) ? 'train' : c.all.includes(i) ? 'mem' : 'help' })); }
 const bwOf = m => m.sys ? P[m.sys].bw : m.parts.gpu.reduce((a, x) => a + P[x.id].bw, 0);
 // Training leans on compute. Serving leans on compute and memory bandwidth together.
 // Returns s (training speed), srv (serving speed) and everything that holds the machine back.
 function machineSpeed(m) {
-  const b = rawSpeed(m), t = throttle(m), k = t, q = tuneOf(m); return { s: b.s * k * q.s, srv: b.srv * k * q.srv, notes: t < 1 ? [...b.notes, `GPUs at ${Math.round(gpuTemp(m))}°C, throttled to ${Math.round(t * 100)}%`] : b.notes };
+  const b = rawSpeed(m), t = throttle(m), k = t, q = tuneOf(m); return { s: b.s * k * q.s, r: b.r * k * q.s, srv: b.srv * k * q.srv, notes: t < 1 ? [...b.notes, `GPUs at ${Math.round(gpuTemp(m))}°C, throttled to ${Math.round(t * 100)}%`] : b.notes };
 }
 const rawSpeed = m => m.parts && !m.id ? rawSpeed0(m) : memo('r' + m.id, () => rawSpeed0(m));
 function rawSpeed0(m) {
-  let raw = 0, srv = 0, f = 1; const notes = [];
-  if (m.sys) { const p = P[m.sys]; raw = p.spd * vendor(p.brand); srv = srvSpeed(p) * vendor(p.brand); }
+  let raw = 0, srv = 0, all = 0, f = 1; const notes = [];
+  if (m.sys) { const p = P[m.sys]; raw = all = p.spd * vendor(p.brand); srv = srvSpeed(p) * vendor(p.brand); }
   else {
     const g = m.parts.gpu, bd = P[m.parts.board.id], cpu = P[m.parts.cpu.id], st = P[m.parts.storage.id];
     if (m.parts.storage.sick) { f *= 1 - .22 * m.parts.storage.sick.s; notes.push('The drive is retrying bad reads, so everything waits on it'); }
-    for (const x of g) { const p = P[x.id], v = vendor(p.brand); raw += p.spd * v; srv += srvSpeed(p) * v; }
-    if (!has('rocm') && g.some(x => P[x.id].brand !== 'NVIDIA')) notes.push('Immature drivers: 60% speed until you research the ROCm port');
-    if (cpu.cores < g.length * 3) { f *= .85; notes.push(`CPU can’t feed the GPUs: ${cpu.cores} cores for ${g.length} card${g.length > 1 ? 's' : ''}, 3 each is the target`); }
+    const c = crewUp(m.parts), n = c.ix.length; raw = c.s; srv = c.srv; all = c.r;
+    if (!has('rocm') && g.some(x => P[x.id].brand !== 'NVIDIA')) notes.push('AMD and Intel cards run at 60% speed until you research the ROCm port');
+    if (c.cf < 1) notes.push(`CPU can’t feed the GPUs: ${cpu.cores} cores for ${n} card${n > 1 ? 's' : ''}, 3 each is the target`);
     { const T = cpuHot(m), k = cpuSlow(T); if (k < .995) { f *= k; notes.push(`CPU hits ${Math.round(Math.min(T, 100))}°C and slows down ${Math.max(1, Math.round((1 - k) * 100))}%. ${P[m.parts.cooler.id].w < cpu.tdp ? 'It needs a bigger cooler' : 'More airflow, less dust or better paste would help'}`); } } f *= 1 + .015 * timK(m.parts);
     const ram = m.parts.ram.reduce((a, r) => a + P[r.id].gb, 0), ch = Math.min(bd.ch, cpu.ch);
-    if (ram < vramOf(m)) { f *= .88; notes.push(`System RAM (${ram} GB) is below VRAM (${vramOf(m)} GB): slow checkpoint loads`); }
+    if (c.rf < 1) notes.push(`System RAM (${ram} GB) is below VRAM (${c.ix.reduce((a, i) => a + P[g[i].id].vram, 0)} GB): slow checkpoint loads`);
     if (m.parts.ram.length < Math.min(ch, 4)) { f *= .97; notes.push(`Only ${m.parts.ram.length} of ${ch} memory channels filled`); }
     if (st.rd < 300 && raw > 2) { f *= .88; notes.push(`Hard drive reads at ${st.rd} MB/s, so the GPUs wait on data`); } else if (st.rd < 1000 && raw > 12) { f *= .93; notes.push(`SATA drive reads at ${st.rd} MB/s. NVMe would keep up`); }
-    { const lf = linkF(m.parts); f *= lf; if (g.length > 1) { srv /= lf ** .6; const L = linksOf(m.parts), lo = L.reduce((a, x) => x.gb < a.gb ? x : a); if (lf < .93) notes.push(`${L.filter(x => x.gb === lo.gb).length > 1 ? 'Each card only gets' : 'One card only gets'} ${lo.l} PCIe lanes on this board, which costs ${Math.round((1 - lf) * 100)}% when they work together`); } }
+    { const lf = c.lf; if (n > 1) { const L = linksOf(m.parts).filter((x, i) => c.ix.includes(i)), lo = L.reduce((a, x) => x.gb < a.gb ? x : a); if (lf < .93) notes.push(`${L.filter(x => x.gb === lo.gb).length > 1 ? 'Each card only gets' : 'One card only gets'} ${lo.l} PCIe lanes on this board, which costs ${Math.round((1 - lf) * 100)}% when they work together`); } }
   }
   f *= has('flash') ? 1.25 : 1;
-  return { s: raw * f, srv: srv * f * (has('batching') ? 1.4 : 1) * (has('spec') ? 1.45 : 1), notes };
+  return { s: raw * f, r: all * f, srv: srv * f * (has('batching') ? 1.4 : 1) * (has('spec') ? 1.45 : 1), notes };
 }
 const running = m => m.on && !m.broken && !dark() && !(m.crash > S.day) && !(S.ckoff && S.ckoff.length && ckOff(m));
 const poolOf = (k, id) => k === 'train' ? trainers().ms : k === 'serve' ? servers(id).ms : S.machines.filter(m => running(m) && m.jobs[k]);
 function netEff(n) { if (n < 2) return 1; const e = NETS[S.net].eff; return has('zero') ? e + (1 - e) / 3 : e; }
 // need = VRAM for one copy when serving. Machines that each hold a full copy don't talk to each other.
 function pool(ms, need, id) {
-  const k = need === undefined ? 's' : 'srv', v = ms.map(m => machineSpeed(m)[k] * (id !== undefined ? jobEff(m, 'serve', id) : trainEff(m))), sum = v.reduce((a, x) => a + x, 0), solo = need !== undefined && ms.every(m => vramOf(m) >= need);
-  return { n: ms.length, s: Math.max(0, ...v, sum * (solo ? 1 : netEff(ms.length))), vram: ms.reduce((a, m) => a + vramOf(m), 0),
+  const k = need === undefined ? 's' : 'srv', mem = need === undefined ? trainMem : vramOf, v = ms.map(m => machineSpeed(m)[k] * (id !== undefined ? jobEff(m, 'serve', id) : trainEff(m))), sum = v.reduce((a, x) => a + x, 0), solo = need !== undefined && ms.every(m => vramOf(m) >= need);
+  return { n: ms.length, s: Math.max(0, ...v, sum * (solo ? 1 : netEff(ms.length))), vram: ms.reduce((a, m) => a + mem(m), 0),
     gen: ms.length ? Math.min(...ms.map(genOf)) : 0, gb: ms.reduce((a, m) => a + (m.sys ? P[m.sys].gb : P[m.parts.storage.id].gb), 0) };
 }
 
@@ -480,7 +500,7 @@ function flows() {
   const o = { serve: 0, rent: 0, bill: 0, lease: place().rent, staff: (S.tech_staff ? staffCost() : 0) + (S.crew ? crewPay() : 0), load: 0, heat: 0 };
   if (!dark()) {
     o.serve = bizRev();
-    for (const m of S.machines) if (running(m) && m.jobs.rent) o.rent += machineSpeed(m).s * .9 * jobEff(m, 'rent') * (S.crew && hasPerk('tidy') ? 1.05 : 1);
+    for (const m of S.machines) if (running(m) && m.jobs.rent) o.rent += machineSpeed(m).r * .9 * jobEff(m, 'rent') * (S.crew && hasPerk('tidy') ? 1.05 : 1);
   }
   const kw = S.machines.reduce((a, m) => a + (running(m) ? wattsOf(m) / 1000 : 0), 0);
   o.heat = kw + place().house * .5 ;

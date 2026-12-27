@@ -85,7 +85,7 @@ function trimLine(m) {
 }
 // every PC that serves takes on all the live models it has room for, biggest earner first
 function shareOut(m) {
-  const V = vramOf(m) - (m.jobs.train && S.run ? Math.min(vramOf(m), trainVram(S.run.d).total * vramOf(m) / Math.max(1, trainers().vram)) : 0), L = liveModels().sort((a, b) => demandOf(b) - demandOf(a)); let left = V; const o = []; for (const x of L) { const n = serveVram(x); if (n <= left) { o.push(x.id); left -= n; } } if (!o.length && L.length) o.push((L.find(x => serveVram(x) <= vramOf(m)) || L[0]).id); m.jobs.serve = o; bump();
+  const V = vramOf(m) - (m.jobs.train && S.run ? Math.min(vramOf(m), trainVram(S.run.d).total * trainMem(m) / Math.max(1, trainers().vram)) : 0), L = liveModels().sort((a, b) => demandOf(b) - demandOf(a)); let left = V; const o = []; for (const x of L) { const n = serveVram(x); if (n <= left) { o.push(x.id); left -= n; } } if (!o.length && L.length) o.push((L.find(x => serveVram(x) <= vramOf(m)) || L[0]).id); m.jobs.serve = o; bump();
 }
 function reServe() { for (const m of S.machines) if (m.jobs.serve.length) { if (m.hand) { m.jobs.serve = m.jobs.serve.filter(id => bz().line.includes(id)); if (m.jobs.serve.length) continue; m.hand = 0; } shareOut(m); } bump(); }
 function deploy(m, keep) {
