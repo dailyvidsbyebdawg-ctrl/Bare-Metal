@@ -86,7 +86,7 @@ const lotto = (x, k) => { let h = Math.imul((x.uid | 0) * 7 + k * 101 + 13, 2654
 const tuneOf = m => { const oc = (m.oc || 0) / 100, uv = (m.uv || 0) / 100, mem = (m.mem || 0) / 100, want = (1 + oc) * (1 - uv) ** 2, p = Math.min(m.limit, want), core = (1 + oc) * (p < want ? Math.pow(p / want, .42) : 1); return { p, core, s: core * (1 + mem * .2), srv: Math.sqrt(core * (1 + mem)) * Math.sqrt(core) }; };
 // x.paste = how worn the card was when it got new paste, x.pq = how well that went. Heat from old paste builds up again slowly.
 const pasteWear = x => x.paste === undefined ? x.wear : Math.min(x.wear, Math.max(0, x.wear - x.paste) * 1.5 + x.wear * (1 - x.pq) * .5);
-const dustRate = m => (m.neat > S.day ? .25 : 1);
+const dustRate = m => (m.neat > S.day ? .25 : 1) * (typeof bookOn === 'function' && bookOn('dust') ? .5 : 1);
 const headroom = (m, T) => m.sys ? { core: 99, mem: 99 } : m.parts.gpu.reduce((a, x) => ({ core: Math.min(a.core, 4 + (P[x.id].hr || 0) + 11 * lotto(x, 1) - 4 * x.wear - (m.uv || 0) * .9 - Math.max(0, T - 70) * .15), mem: Math.min(a.mem, 6 + 16 * lotto(x, 2) - 3 * x.wear) }), { core: 99, mem: 99 });
 const unstable = (m, T) => { const h = headroom(m, T); return { core: Math.max(0, (m.oc || 0) - h.core), mem: Math.max(0, (m.mem || 0) - h.mem) }; };
 const chipGrade = x => { const l = lotto(x, 1); return l > .9 ? 'S' : l > .68 ? 'A' : l > .36 ? 'B' : l > .12 ? 'C' : 'D'; };
@@ -300,13 +300,13 @@ function buyListing(L, price) {
 }
 function offer(L, frac) {
   L.tried = true;
-  const ok = Math.random() < clamp((frac - .62) * 2.7 + (L.cond === 3 ? .2 : 0) + (S.crew && hasPerk('haggle') ? .15 : 0), .03, .95);
+  const ok = Math.random() < clamp((frac - .62) * 2.7 + (L.cond === 3 ? .2 : 0) + (S.crew && hasPerk('haggle') ? .15 : 0) + (typeof bookOn === 'function' && bookOn('haggle') ? .12 : 0), .03, .95);
   if (ok) L.price = Math.round(L.price * frac);
   return ok;
 }
 const newPrice = p => twist('shelf') && p.neu && p.kind !== 'furn' && !p.deal ? Math.round(p.neu * .75) : p.neu || (p.deal ? Math.round(p.used * 1.12 / 50) * 50 : 0);
 function buyNew(id, n = 1) { const p = { neu: newPrice(P[id]) }; if (banned(P[id])) return 'Sold out everywhere, along with every other NVIDIA card. Get a model to 60 first.'; if (!dealt(P[id])) return `The dealer wants to see a model score of ${P[id].deal} first.`; if (!P[id].deal && stockOf(id) < n) return stockOf(id) ? `Only ${stockOf(id)} left. Someone just grabbed the others.` : 'Sold out. The store restocks every morning.'; if (S.cash < p.neu * n) return 'Not enough cash.'; if (!P[id].deal) S.stock[id] -= n; for (let i = 0; i < n; i++) order({ uid: uid(), id, wear: 0, paid: p.neu, warranty: S.day + 40 }, p.neu, .08); S.done.order = 1; return ''; }
-const sellPrice = it => it.dead ? Math.round(P[it.id].used * .06) : Math.round(P[it.id].used * (twist('shelf') ? .54 : twist('scrap') ? .63 : .72) * (1 - it.wear * .5));
+const sellPrice = it => it.dead ? Math.round(P[it.id].used * .06) : Math.round(P[it.id].used * (twist('shelf') ? .54 : twist('scrap') ? .63 : .72) * (1 - it.wear * .5) * (typeof bookOn === 'function' && bookOn('sell') ? 1.06 : 1));
 function sell(it) { const v = sellPrice(it); S.cash += v; S.inv = S.inv.filter(x => x !== it); return v; }
 function refund(it) {
   S.inv = S.inv.filter(x => x !== it);
@@ -337,7 +337,7 @@ const lrBest = (d, t) => -3 - .28 * lg(d.N / .1) + .5 * lg(d.batch / 8) + (d.cos
 function trainSpeed(d, p) {
   let s = p.s * BATCH[d.batch] * (d.ckpt ? .85 : 1);
   if (d.prec === 'fp32' && p.gen > 1) s *= .5;
-  if (d.prec === 'fp8') s *= 1.35; if (S.fx.coffee > S.day) s *= 1.05; if (S.crew) s *= 1 + .035 * boost('data') + (hasPerk('reader') ? .05 : 0);
+  if (d.prec === 'fp8') s *= 1.35; if (S.fx.coffee > S.day) s *= 1.05; if (typeof bookOn === 'function' && bookOn('train')) s *= 1.04; if (S.crew) s *= 1 + .035 * boost('data') + (hasPerk('reader') ? .05 : 0);
   return s;
 }
 const workOf = d => 1.1 * Math.pow(d.N / .1, 1.47) * (has('muon') ? .75 : 1) * (d.arch === 'moe' ? .45 : 1) * Math.pow(d.tok / idealTok(d), .95) * (d.wk || 1);
@@ -455,7 +455,7 @@ function flows() {
   const need = coolNeed(o.heat), ac = acMax();
   let draw = !dark() && place().draw0 ? place().draw0 * clamp(need / ac, .05, 1) : 0; if (!dark()) for (const c of coolers()) draw += c.ac ? c.draw * (ac ? clamp(need / ac, .05, 1) : 0) : c.draw;
   o.load = dark() ? 0 : kw + draw + place().house + (typeof fanKw === 'function' ? fanKw() : 0); o.kw = kw; o.ac = draw;
-  o.bill = o.load * 24 * kwhNow();
+  o.bill = o.load * 24 * kwhNow() * (typeof bookOn === 'function' && bookOn('bill') ? .94 : 1);
   o.net = o.serve + o.rent - o.bill - o.lease - o.staff;
   return o;
 }
@@ -472,7 +472,7 @@ function tick(dt) {
   // heat
   const ac = dark() ? 0 : Math.min(acMax(), coolNeed(f.heat));
   const eq = Math.max(19, S.out + (f.heat - ac) * 1000 / condNow());
-  S.room += (Math.min(eq, 75) - S.room) * (1 - Math.exp(-dt / .045));
+  S.room += (Math.min(typeof bookOn === 'function' && bookOn('heat') ? 18 + (eq - 18) * .93 : eq, 75) - S.room) * (1 - Math.exp(-dt / .045));
   // breaker
   if (!S.tripped && f.load > supplyKw()) { S.overT += dt; if (S.overT > .025) trip(`Breaker tripped: ${f.load.toFixed(1)} kW on a ${supplyKw()} kW supply.`); } else S.overT = Math.max(0, S.overT - dt);
   if (S.tripped && S.tech_staff && S.day > S.tripT + .06) { S.tripped = false; for (const m of S.machines) if (m.jobs.train && f.kw > supplyKw() * .8) m.limit = .6; emit('info', 'Your tech reset the breaker.'); }
