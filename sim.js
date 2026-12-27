@@ -598,7 +598,7 @@ function dawn() {
   }
   if (S.fx.suit && S.day > S.fx.suit) { S.fx.suit = 0; const f = Math.round(Math.max(200, S.cash * .18)); S.cash -= f; S.hype *= .85; emit('bad', `A publisher’s lawyers noticed the ebook torrent. You settle for $${f.toLocaleString()}.`); }
   if (S.tech_staff || (S.crew && crewOn('fix'))) for (const m of S.machines) for (const x of sickOf(m)) { if (x.sys) { if (S.cash > mendCost(x)) mendPart(m, x); continue; } const fixable = SICK[x.sick.k].fix && !x.sick.no; if (x.warranty > S.day) warrSwap(m, x); else if (fixable) mendPart(m, x); else if (x.sick.s > .45) { const c = P[x.id].neu || P[x.id].used * 1.2; if (S.cash > c * 3) { S.cash -= c; warrSwap(m, x); if (S.crew) clog(`Swapped the ${P[x.id].name} in ${m.name} before it died.`, (crewL('fix')[0] || {}).id); } } }
-  if (S.crew) crewDawn(); if (typeof dawnPets === 'function') dawnPets(); if (typeof folksDawn === 'function') folksDawn(); 
+  if (S.crew) crewDawn(); if (typeof dawnPets === 'function') dawnPets(); if (typeof dawnAqua === 'function') dawnAqua(); if (typeof folksDawn === 'function') folksDawn(); 
   if (!S.cat && S.day > (S.stat.runs && S.place < 1 && !S.loop ? 6.5 : 3) && (S.stat.runs || S.day > 10) && S.day > (S.catNo || 0) && !S.catAsk) { S.catAsk = 1; emit('info', 'Something is meowing outside your front door. Check your messages.'); }
   bizDawn(); newContracts();
   if (S.day > S.nextEvent) { S.nextEvent = S.day + rnd(3, 6); worldEvent(); }

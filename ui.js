@@ -6,7 +6,7 @@ const kwf = k => k < 1 ? Math.round(k * 1000) + ' W' : k < 1000 ? k.toFixed(k < 
 
 const ic = (p, f) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
 const I = {
-  paste: ic('<path d="M4 20l4-4M7 13l4 4 7-7-4-4zM14 6l4 4M16.5 7.500L20 4M18.500 2.500l3 3"/>'), crew: ic('<circle cx="8.500" cy="8" r="3.400"/><path d="M2.500 20c0-4 2.600-6.200 6-6.200s6 2.200 6 6.200"/><path d="M15 5a3.300 3.300 0 0 1 0 6.300M17.500 14.200c2.500.6 4 2.700 4 5.800"/>'),
+  fishi: ic('<path d="M3 12c3-5 8.500-6.500 13-3l4.500-3v12L16 15c-4.500 3.500-10 2-13-3z"/><path d="M7.500 11h.01"/>'),  paste: ic('<path d="M4 20l4-4M7 13l4 4 7-7-4-4zM14 6l4 4M16.5 7.500L20 4M18.500 2.500l3 3"/>'), crew: ic('<circle cx="8.500" cy="8" r="3.400"/><path d="M2.500 20c0-4 2.600-6.200 6-6.200s6 2.200 6 6.200"/><path d="M15 5a3.300 3.300 0 0 1 0 6.300M17.500 14.200c2.500.6 4 2.700 4 5.800"/>'),
   sofa: ic('<path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 11a2 2 0 0 1 4 0v3h10v-3a2 2 0 0 1 4 0v6H3zM6 17v2M18 17v2"/>'), cam: ic('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>'), cup: ic('<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5H4c0 3 1 5 3.500 5M17 5h3c0 3-1 5-3.500 5M12 14v4M8 20h8"/>'), flask: ic('<path d="M12 3v18"/>'), home: ic('<path d="M4 11l8-7 8 7v9H4zM10 20v-6h4v6"/>'),
   ubay: ic('<path d="M4 8h16l-1.5 12h-13zM8.5 8V6.5a3.5 3.5 0 0 1 7 0V8"/>'), store: ic('<path d="M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6"/>'),
   lab: ic('<path d="M9 3h6M10 3v6L4.500 19a1.500 1.500 0 0 0 1.300 2h12.400a1.500 1.500 0 0 0 1.300-2L14 9V3M7.500 15h9"/>'), models: ic('<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/>'),
