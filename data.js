@@ -5,6 +5,10 @@ const P = {};
 const add = (kind, keys, rows) => rows.forEach(r => { const o = { kind }; keys.forEach((k, i) => o[k] = r[i]); P[o.id] = o; });
 for (const g of SPEC_GPU) P[g.id] = { kind: 'gpu', ...g };
 for (const c of SPEC_CPU) P[c.id] = { kind: 'cpu', ...c };
+// Chips with two kinds of cores: fast P-cores and small E-cores. [P-cores, E-cores, E-core base GHz, E-core boost GHz, what one E-core is worth next to a P-core]
+const HYBRID = { 'i9-12900k': [8, 8, 2.4, 3.9, .5], 'i5-13600k': [6, 8, 2.6, 3.9, .5], 'i5-14600k': [6, 8, 2.6, 4, .5], 'i7-14700k': [8, 12, 2.5, 4.3, .5], 'i9-13900k': [8, 16, 2.2, 4.3, .5], 'i9-14900k': [8, 16, 2.4, 4.4, .5], 'u7-265k': [8, 12, 3.3, 4.6, .7], 'u9-285k': [8, 16, 3.2, 4.6, .7] };
+// pc and ec: how many of each. fc: how many full cores it's worth when feeding graphics cards
+for (const c of SPEC_CPU) { const p = P[c.id], h = HYBRID[c.id]; Object.assign(p, h ? { pc: h[0], ec: h[1], eb: h[2], eo: h[3], ek: h[4], fc: h[0] + h[1] * h[4] } : { pc: p.cores, ec: 0, ek: 0, fc: p.cores }); }
 const SERVER_SOCKETS = ['sTR4', 'sTRX4', 'sWRX8', 'sTR5', 'SP3', 'SP5', 'LGA4677', 'LGA3647'];
 
 // used = typical uBay price, neu = store price (0 = no longer sold new), tier = when it starts showing up

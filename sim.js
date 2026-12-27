@@ -116,7 +116,7 @@ function gpuTemp0(m, full) {
   return S.room + rat * load + (6 + (rise + hot + wear * 8 + m.dust * 12) * tuneOf(m).p * air * g.reduce((a, x) => a + (P[x.id].cool || 1), 0) / g.length * (1 + .05 * (g.length - 1))) * load + (S.catOn === m.id ? 2 : 0) - (S.crew && hasPerk('cable') ? 2 : 0);
 }
 const loadOf = m => loadPlan(m).load;
-function wattsDc(m, l = loadOf(m), lim = tuneOf(m).p) { const cpu = P[m.parts.cpu.id].tdp, g = m.parts.gpu.reduce((a, x) => a + P[x.id].tdp, 0); return 45 + cpu * (.15 + .4 * l) + g * (.06 + .94 * l * lim) + m.parts.ram.length * 4 + (m.parts.fan || []).reduce((a, x) => a + P[x.id].rpm / 1000 * 1.2, 0); }
+function wattsDc(m, l = loadOf(m), lim = tuneOf(m).p) { const cpu = P[m.parts.cpu.id].tdp, g = m.parts.gpu.reduce((a, x) => a + P[x.id].tdp, 0); return 45 + cpu * (P[m.parts.cpu.id].ec ? .1 + .43 * l : .15 + .4 * l) + g * (.06 + .94 * l * lim) + m.parts.ram.length * 4 + (m.parts.fan || []).reduce((a, x) => a + P[x.id].rpm / 1000 * 1.2, 0); }
 function wattsOf(m, peak) {
   const l = peak ? 1 : loadOf(m), lim = peak ? Math.max(1, tuneOf(m).p) : tuneOf(m).p;
   if (m.sys) return P[m.sys].tdp * (.15 + .85 * l * lim);
@@ -143,7 +143,7 @@ const linkF = (b, ix) => { if (!b.gpu.length) return 1; let L = linksOf(b); if (
 const vendor = b => b === 'NVIDIA' ? 1 : has('rocm') ? .95 : .6;
 // how well a set of cards in one PC works together
 function teamF(b, ix) {
-  const g = ix.map(i => P[b.gpu[i].id]), cores = P[b.cpu.id].cores, ram = b.ram.reduce((a, r) => a + P[r.id].gb, 0), mem = g.reduce((a, p) => a + p.vram, 0);
+  const g = ix.map(i => P[b.gpu[i].id]), cores = P[b.cpu.id].fc, ram = b.ram.reduce((a, r) => a + P[r.id].gb, 0), mem = g.reduce((a, p) => a + p.vram, 0);
   const cf = cores < g.length * 3 ? .85 : 1, rf = ram < mem ? .88 : 1, lf = linkF(b, ix), v = vendor(g[0].brand);
   return { ix, cf, rf, lf, brand: g[0].brand, s: g.reduce((a, p) => a + p.spd, 0) * v * cf * rf * lf, srv: g.reduce((a, p) => a + srvSpeed(p), 0) * v * cf * rf * (g.length > 1 ? lf ** .4 : lf), gen: Math.min(...g.map(p => p.gen)) };
 }
@@ -171,7 +171,7 @@ function rawSpeed0(m) {
     if (m.parts.storage.sick) { f *= 1 - .22 * m.parts.storage.sick.s; notes.push('The drive is retrying bad reads, so everything waits on it'); }
     const c = crewUp(m.parts), n = c.ix.length; raw = c.s; srv = c.srv; all = c.r;
     if (!has('rocm') && g.some(x => P[x.id].brand !== 'NVIDIA')) notes.push('AMD and Intel cards run at 60% speed until you research the ROCm port');
-    if (c.cf < 1) notes.push(`CPU can’t feed the GPUs: ${cpu.cores} cores for ${n} card${n > 1 ? 's' : ''}, 3 each is the target`);
+    if (c.cf < 1) notes.push(`CPU can’t feed the GPUs: ${cpu.ec ? `${cpu.pc} P-cores and ${cpu.ec} E-cores work like ${+cpu.fc.toFixed(1)} full ones` : `${cpu.cores} cores`} for ${n} card${n > 1 ? 's' : ''}, 3 each is the target`);
     { const T = cpuHot(m), k = cpuSlow(T); if (k < .995) { f *= k; notes.push(`CPU hits ${Math.round(Math.min(T, 100))}°C and slows down ${Math.max(1, Math.round((1 - k) * 100))}%. ${P[m.parts.cooler.id].w < cpu.tdp ? 'It needs a bigger cooler' : 'More airflow, less dust or better paste would help'}`); } } f *= 1 + .015 * timK(m.parts);
     const ram = m.parts.ram.reduce((a, r) => a + P[r.id].gb, 0), ch = Math.min(bd.ch, cpu.ch);
     if (c.rf < 1) notes.push(`System RAM (${ram} GB) is below VRAM (${c.ix.reduce((a, i) => a + P[g[i].id].vram, 0)} GB): slow checkpoint loads`);
@@ -653,7 +653,7 @@ const GEFF = { 'Kepler 2.0': .8, 'Maxwell': .95, 'Maxwell 2.0': 1.02, 'Pascal': 
 const IPC = { 'Skylake': 1, 'Kaby Lake': 1, 'Coffee Lake': 1.02, 'Comet Lake': 1.02, 'Broadwell': .94, 'Rocket Lake': 1.15, 'Alder Lake': 1.33, 'Raptor Lake': 1.38, 'Arrow Lake': 1.45, 'Summit Ridge': .86, 'Pinnacle Ridge': .91, 'Colfax': .85, 'Threadripper': .8, 'Matisse': 1.05, 'Castle Peak': 1, 'Vermeer': 1.24, 'Cezanne': 1.14, 'Chagall PRO': 1.1, 'Raphael': 1.38, 'Granite Ridge': 1.5, 'Storm Peak': 1.3 };
 // gaming scores: 1 = GTX 1060 and Core i5-6500
 const gameGpu = p => p.passive ? 0 : p.tf * (GEFF[p.arch] || .6) / 4.375;
-const gameCpu = p => p.boost / 3.6 * (IPC[p.code] || .85) * [0, .4, .6, .75, 1, 1.08, 1.18][Math.min(6, p.cores)] * (p.cores >= 8 ? 1.05 : 1) * (/X3D/.test(p.name) ? 1.2 : 1);
+const gameCpu = p => p.boost / 3.6 * (IPC[p.code] || .85) * [0, .4, .6, .75, 1, 1.08, 1.18][Math.min(6, p.pc)] * (p.pc >= 8 || p.ec >= 4 ? 1.05 : 1) * (/X3D/.test(p.name) ? 1.2 : 1);
 function deskSpecs() {
   const m = deskM(); if (!m || m.broken || m.crash > S.day) return null; const b = m.parts, best = b.gpu.map(x => P[x.id]).sort((a, c) => gameGpu(c) - gameGpu(a))[0], cpu = P[b.cpu.id];
   return { gpu: best, cpu, g: gameGpu(best) * tuneOf(m).core, c: gameCpu(cpu) * (1 + .02 * timK(b)), ram: b.ram.reduce((a, x) => a + P[x.id].gb, 0), vram: best.vram, st: P[b.storage.id], cool: P[b.cooler.id], air: airOf(b), wear: b.gpu[0].wear, dual: b.ram.length > 1 };

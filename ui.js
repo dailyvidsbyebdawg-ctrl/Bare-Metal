@@ -30,12 +30,13 @@ const chips = (a, opts, cur) => `<div class="chips">${opts.map(([v, t]) => `<but
 const meter = (v, cls = '') => `<div class="meter ${cls}"><i style="width:${clamp(v * 100, 0, 100)}%"></i></div>`;
 const btn = (a, t, c = '', off) => `<button class="btn ${c}" data-a="${a}" ${off ? 'disabled' : ''}>${t}</button>`;
 const slider = (id, min, max, step, v, lab) => `<input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}" aria-label="${lab}">`;
+const coreSay = p => p.ec ? `${p.pc}P + ${p.ec}E cores` : plural(p.cores, 'core');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 // a product photo; the loop renders missing ones, one per frame
 const photo = (id, bk = 0, an = 0) => { const k = `${id}|${bk}|${an}`, s = W3.photoOf(k); return s ? `<img src="${s}" alt="${P[id].name}">` : `<img data-photo="${k}" alt="${P[id].name}">`; };
 // the one or two numbers that matter most, for cards
 const usd2 = v => '$' + v.toFixed(2), tempWord = p => p.r < .05 ? 'Baseline' : `${Math.round(p.r * 5.6)}°C cooler`;
-function brief(p) { switch (p.kind) { case 'paste': return p.lm ? 'Liquid metal' : p.wmk ? `${p.wmk} W/mK` : 'Non-conductive'; case 'gpu': return `${p.vram} GB, ${p.tf} TFLOPS`; case 'cpu': return `${plural(p.cores, 'core')}, ${p.socket}`; case 'board': return `${p.socket}, ${plural(p.slots, 'GPU slot')}`; case 'ram': return `${p.mem}, CL${p.cl}`; case 'psu': return p.rate; case 'storage': return `${n0(p.rd)} MB/s read`; case 'cooler': return `Cools ${p.w} W`; case 'case': return `Fits ${plural(p.gpus, 'GPU')}, ${p.forms[p.forms.length - 1]}`; case 'fan': return `${p.size} mm, ${Math.round(p.cfm)} CFM`; case 'sys': return `${p.n} GPUs, ${fmtGB(p.vram)}`; } }
+function brief(p) { switch (p.kind) { case 'paste': return p.lm ? 'Liquid metal' : p.wmk ? `${p.wmk} W/mK` : 'Non-conductive'; case 'gpu': return `${p.vram} GB, ${p.tf} TFLOPS`; case 'cpu': return `${coreSay(p)}, ${p.socket}`; case 'board': return `${p.socket}, ${plural(p.slots, 'GPU slot')}`; case 'ram': return `${p.mem}, CL${p.cl}`; case 'psu': return p.rate; case 'storage': return `${n0(p.rd)} MB/s read`; case 'cooler': return `Cools ${p.w} W`; case 'case': return `Fits ${plural(p.gpus, 'GPU')}, ${p.forms[p.forms.length - 1]}`; case 'fan': return `${p.size} mm, ${Math.round(p.cfm)} CFM`; case 'sys': return `${p.n} GPUs, ${fmtGB(p.vram)}`; } }
 const fmtTok = b => b >= 1000 ? (b / 1000).toFixed(b < 10000 ? 1 : 0) + 'T' : b < 1 ? Math.round(b * 1000) + 'M' : (b < 10 ? +b.toFixed(1) : Math.round(b)) + 'B';
 const gpuList = m => { const c = {}; m.parts.gpu.forEach(g => c[P[g.id].name] = (c[P[g.id].name] || 0) + 1); return Object.entries(c).map(([n, k]) => (k > 1 ? k + 'x ' : '') + n).join(', '); };
 
