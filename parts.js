@@ -7,7 +7,7 @@ const W3 = {};
   const std = (c, r = .7, m = 0, o) => { const k = [c, r, m, o ? JSON.stringify(o) : ''].join(); if (mats[k]) return mats[k]; const q = mats[k] = new T.MeshStandardMaterial({ color: c, roughness: r, metalness: m, ...o }); q.envMapIntensity = envK; all.push(q); return q; };
   const mat = (c, o) => std(c, .72, 0, o);
   const glow = (c, i = 1) => mats['g' + c + i] ||= new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(i), toneMapped: i > 1 });
-  W3.setEnv = k => { if (k === envK) return; envK = k; for (const m of all) m.envMapIntensity = k; };
+  W3.isStd = m => { if (all.has) return all.has(m); return all.includes(m); }; W3.setEnv = k => { if (k === envK) return; envK = k; for (const m of all) m.envMapIntensity = k; };
   const canvasTex = (key, w, h, draw, rep) => {
     if (texs[key]) return texs[key]; const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
     const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; if (rep) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(...rep); } return texs[key] = t;
