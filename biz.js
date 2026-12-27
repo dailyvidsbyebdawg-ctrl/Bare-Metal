@@ -81,14 +81,27 @@ const helper = k => { const t = topIn(k); return t && liveModels().filter(m => m
 const goodSmall = m => Math.pow(10, m.q / 45) / Math.sqrt(loadK(m, 1000));
 function pickModels(p) { const u = {}; for (const k in S.live) { const h = p === 'free' && helper(k); u[k] = h ? h.id : S.live[k]; } if (p !== 'free') for (const k in u) { const L = liveModels().filter(m => m.d.niche === k); if (L.length < 2) continue; let b = -1; for (const m of L) { const t = whatIf(c => { Object.assign(c.plans.plus, { on: 1, use: { ...u, [k]: m.id } }); c.plans.pro.on = c.plans.team.on = c.api.on = 0; }).tot * (m.id === S.live[k] ? 1.04 : 1); if (t > b) { b = t; u[k] = m.id; } } } return u; } // the best model your servers can actually keep up with
 // keeps one great model per market, plus one small one that's cheap to run
-function trimLine(m) {
-  const k = m.d.niche, L = liveModels().filter(x => x.d.niche === k), t = L.slice().sort((a, b) => demandOf(b) - demandOf(a))[0], S0 = L.filter(x => x !== t && !x.keep && (bz().stage > 1 || x === m) && loadK(x, 1000) < loadK(t, 1000) * .5 && x.q > t.q - 34).sort((a, b) => goodSmall(b) - goodSmall(a))[0]; setLine(liveModels().filter(x => x.d.niche !== k || x === t || x === S0 || x.keep || x === m).map(x => x.id));
+function trimLine(m) { setLine(trimKeep(liveModels(), m).map(x => x.id)); }
+// the same choice without doing it, so the launch page can look ahead
+function trimKeep(A, m) {
+  const k = m.d.niche, L = A.filter(x => x.d.niche === k), t = L.slice().sort((a, b) => demandOf(b) - demandOf(a))[0], S0 = L.filter(x => x !== t && !x.keep && (bz().stage > 1 || x === m) && loadK(x, 1000) < loadK(t, 1000) * .5 && x.q > t.q - 34).sort((a, b) => goodSmall(b) - goodSmall(a))[0]; return A.filter(x => x.d.niche !== k || x === t || x === S0 || x.keep || x === m);
 }
 // every PC that serves takes on all the live models it has room for, biggest earner first
-function shareOut(m) {
-  const V = vramOf(m) - (m.jobs.train && S.run ? Math.min(vramOf(m), trainVram(S.run.d).total * trainMem(m) / Math.max(1, trainers().vram)) : 0), L = liveModels().sort((a, b) => demandOf(b) - demandOf(a)); let left = V; const o = []; for (const x of L) { const n = serveVram(x); if (n <= left) { o.push(x.id); left -= n; } } if (!o.length && L.length) o.push((L.find(x => serveVram(x) <= vramOf(m)) || L[0]).id); m.jobs.serve = o; bump();
+function shareOut(m) { m.jobs.serve = sharePick(m, liveModels()); bump(); }
+function sharePick(m, A) {
+  const V = vramOf(m) - (m.jobs.train && S.run ? Math.min(vramOf(m), trainVram(S.run.d).total * trainMem(m) / Math.max(1, trainers().vram)) : 0), L = A.slice().sort((a, b) => demandOf(b) - demandOf(a)); let left = V; const o = []; for (const x of L) { const n = serveVram(x); if (n <= left) { o.push(x.id); left -= n; } } if (!o.length && L.length) o.push((L.find(x => serveVram(x) <= vramOf(m)) || L[0]).id); return o;
 }
-function reServe() { for (const m of S.machines) if (m.jobs.serve.length) { if (m.hand) { m.jobs.serve = m.jobs.serve.filter(id => bz().line.includes(id)); if (m.jobs.serve.length) continue; m.hand = 0; } shareOut(m); } bump(); }
+// which serving PC would run what with these models live. PCs you set by hand keep your choice
+function sharePlan(A) {
+  const ids = A.map(x => x.id), R = S.machines.filter(m => m.jobs.serve.length).map(m => { const own = m.hand ? m.jobs.serve.filter(id => ids.includes(id)) : []; return { m, hand: own.length > 0, v: vramOf(m), L: own.length ? own : sharePick(m, A) }; });
+  // nothing live goes unserved while there's a PC (or a few together) that could hold it: it takes the place of models that also run elsewhere
+  for (const x of A) {
+    const n = serveVram(x), up = r => r.m.on && !r.m.broken, got = R.filter(r => r.L.includes(x.id) && up(r)); if (got.reduce((a, r) => a + r.v, 0) >= n) continue; const free = R.filter(r => !r.hand && up(r) && !r.L.includes(x.id)), one = free.filter(r => r.v >= n).sort((a, b) => machineSpeed(b.m).srv - machineSpeed(a.m).srv)[0], T = []; if (one) T.push(one); else { let v = got.reduce((a, r) => a + r.v, 0); for (const r of free.sort((a, b) => b.v - a.v)) { if (v >= n) break; T.push(r); v += r.v; } if (v < n) continue; }
+    for (const r of T) { const need = id => serveVram(A.find(q => q.id === id)), used = () => r.L.reduce((a, id) => a + need(id), 0); for (const id of r.L.slice().reverse()) if (used() + Math.min(n, r.v) > r.v && R.some(q => q !== r && up(q) && q.L.includes(id) && q.v >= need(id))) r.L = r.L.filter(q => q !== id); r.L = [...r.L, x.id]; }
+  }
+  return R;
+}
+function reServe() { for (const r of sharePlan(liveModels())) { r.m.jobs.serve = r.L; if (!r.hand) r.m.hand = 0; } bump(); }
 function deploy(m, keep) {
   const B = bz(), first = !B.line.length; if (keep) m.keep = 1; setLine([...B.line, m.id]); if (!m.live) { m.live = S.day; S.hype = clamp(S.hype + (m.q > (S.stat.lastBest || 0) ? .1 : .02), .6, 1.8); S.stat.lastBest = Math.max(S.stat.lastBest || 0, m.q); if (m.risk && Math.random() < m.risk) S.fx.suit = S.day + rnd(1, 3); } S.done.deploy = 1;
   trimLine(m); reServe(); fixPlans(); bizAuto(); if (first) { const g = settleBiz(bizCfg(), 0); B.u.plus = Math.max(B.u.plus, g.T.plus * .3); emit('good', `${bz().name} is live. That’s your app! Tap to see it.`, 'open:biz'); } bump(); if (typeof rivCheck === 'function') rivCheck();
