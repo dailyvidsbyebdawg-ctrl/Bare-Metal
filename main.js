@@ -32,6 +32,9 @@ function music() {
   if (!on && !JUKE.el.paused && !JUKE.wait) { clearTimeout(JUKE.off); JUKE.off = setTimeout(() => { if (S.mute || S.nomusic || document.hidden) JUKE.el.pause(); }, 900); } else if (on && JUKE.el.paused && JUKE.want && !JUKE.el.ended && !JUKE.wait) JUKE.el.play().catch(() => {});
 }
 
+// a latch, a hinge, and a soft thump when it shuts
+W3.onDoor = open => { if (!AC || !S || S.mute) return; const t = AC.currentTime; if (open) { note(1150, t, .03, .03, 'square'); note(190, t + .02, .07, .07, 'square'); note(330, t + .1, .3, .012, 'sawtooth'); } else { note(74, t, .16, .22, 'sine'); note(150, t, .05, .07, 'square'); } };
+
 /* ---------- save ---------- */
 function save() { if (!playing) return; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} netDirty(); }
 function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return s; } catch (e) {} return null; }
@@ -106,10 +109,10 @@ document.addEventListener('input', e => {
 
 /* ---------- walking and looking ---------- */
 function use() {
-  const s = W3.near; if (!s || UI.cur || W3.benchOn || W3.DM.on || PM.on) return; audioOn(); if (VISIT) return useVisit(s); if (s.id === 'deals' && coGrab()) return; if (W3.OUT.on) return useOut(s); if (s.id === 'peer') return coTalk(); if (s.id === 'crew') return crewTalk(s.who); if (s.id === 'deco') return useDeco(s.d); if (s.id === 'guest') return visitOpen();
+  const s = W3.near; if (!s || W3.auto || UI.cur || W3.benchOn || W3.DM.on || PM.on) return; audioOn(); if (VISIT) return useVisit(s); if (s.id === 'deals' && coGrab()) return; if (W3.OUT.on) return useOut(s); if (s.id === 'peer') return coTalk(); if (s.id === 'crew') return crewTalk(s.who); if (s.id === 'deco') return useDeco(s.d); if (s.id === 'guest') return visitOpen();
   if (s.id === 'worker') return talk(''); if (s.id === 'cat') return catHello(); if (s.id === 'tank') return ACT.tank(s.i); if (s.id === 'desk') openPanel('desktop', null, 'pc'); else if (s.id === 'bench') openBench(); else if (s.id === 'cool') openPanel('power');
   else if (s.id === 'breaker') { if (!S.tripped && S.ckoff && S.ckoff.length) { resetCk(); const over = ckOver().length || plugs().some(c => c.ms.filter(m => m.on).reduce((a, m) => a + wattsOf(m) / 1000, 0) > c.lim); snd('click'); if (over) { toast('warn', 'It’s back on, but that line is still too full. Move something to another outlet.'); openPanel('power'); } else toast('good', 'Back on.'); } else if (S.tripped) { if (S.ckoff) S.ckoff = []; const f = wouldLoad(); S.tripped = false; S.overT = 0; snd('click'); toast(f.load > supplyKw() ? 'warn' : 'good', f.load > supplyKw() ? 'It’s on, but you’re still over the limit. Shut something off, quick.' : 'Power’s back.'); } else openPanel('power'); }
-  else if (s.id === 'door') { const g = collect(); if (g.length) { snd('click'); W3.refresh(true); toast('good', `Picked up ${g.filter(o => o.item.id).map(o => P[o.item.id].name).join(', ') || 'an empty box'}.`); save(); } else ACT.goout(); }
+  else if (s.id === 'door') { const g = collect(); if (g.length) { snd('click'); W3.doorOpen(1.1); W3.refresh(true); toast('good', `Picked up ${g.filter(o => o.item.id).map(o => P[o.item.id].name).join(', ') || 'an empty box'}.`); save(); } else ACT.goout(); }
   else if (s.id === 'bed') sleep(); else if (s.id === 'machine') { if (s.list && s.list.length > 1) { UI.list = s.list.map(m => m.id); openPanel('rack'); } else ACT.rig((s.m || s.list[0]).id); }
 }
 function sleep() {
@@ -182,7 +185,7 @@ function loop(t) {
   }
   if (!UI.cur || isWide() || frame % 6 === 0) { if (!W3.benchOn) W3.update(dt); W3.render(); }
   if (!playing) return; hudT += dt; saveT += dt;
-  const n = !UI.cur && !W3.benchOn && !W3.DM.on && !PM.on && W3.near, tag = $('#tag'); $('#use').hidden = !n; if (n) { $('#use').textContent = n.id === 'door' ? !VISIT && S.orders.some(o => o.here) ? 'Pick up packages' : VISIT ? 'Go home' : 'Go outside' : n.id === 'breaker' && (S.tripped || (S.ckoff && S.ckoff.length)) ? 'Reset the breaker' : n.label; const p = W3.project(n.x, n.y, n.z); tag.hidden = !p; if (p) tag.style.transform = `translate(${p[0] * SCR.w - SCR.l}px,${p[1] * SCR.h - SCR.t}px)`; } else tag.hidden = true;
+  const n = !UI.cur && !W3.benchOn && !W3.DM.on && !PM.on && !W3.auto && W3.near, tag = $('#tag'); $('#use').hidden = !n; if (n) { $('#use').textContent = n.id === 'door' ? !VISIT && S.orders.some(o => o.here) ? 'Pick up packages' : VISIT ? 'Go home' : 'Go outside' : n.id === 'breaker' && (S.tripped || (S.ckoff && S.ckoff.length)) ? 'Reset the breaker' : n.label; const p = W3.project(n.x, n.y, n.z); tag.hidden = !p; if (p) tag.style.transform = `translate(${p[0] * SCR.w - SCR.l}px,${p[1] * SCR.h - SCR.t}px)`; } else tag.hidden = true;
   if (hudT > .25) { hudT = 0; hud(); music(); runOut(); if (UI.cur && !down && !typing()) { UI.t = (UI.t || 0) + 1; if (UI.t % 8 === 0 && VIEWS[UI.cur].live) render(); } }
   if (saveT > 6) { saveT = 0; save(); }
 }
