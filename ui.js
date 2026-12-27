@@ -83,7 +83,7 @@ const STUDIO = { design: 'Design', run: 'Training', models: 'Models', biz: 'App'
 const OLD = { lab: () => S.run ? 'run' : 'design', tech: () => 'research', fac: () => 'power', data: () => 'bazaar', store: () => 'hub', rank: () => 'arena', inv: () => 'parts', gigs: () => 'msgs', deal: () => 'msgs', set: () => 'settings', move: () => 'nestly' };
 const VIEWS = {}; // filled in by web.js, studio.js and phone.js: name -> { t: title, v: arg => html, site, live }
 const BOX = ['rig', 'rack', 'tune', 'tank', 'fishes', 'fstore', 'cat', 'catshop', 'trick', 'catplay', 'breed', 'fshow', 'fix', 'look']; // a machine's own menu, opened by walking up to it
-const PC_ONLY = ['stem', 'game', 'mypc', 'play', 'desktop', 'design', 'research', 'bazaar', 'arena', 'hub'], LABPG = ['model', 'grow', 'talk', 'launch', 'launchlive'], BIZPG = ['bizplan', 'bizapi', 'bizup', 'custs'];
+const PC_ONLY = ['stem', 'game', 'mypc', 'play', 'desktop', 'design', 'research', 'bazaar', 'arena', 'hub'], LABPG = ['model', 'grow', 'talk', 'launch', 'launchlive'], BIZPG = ['bizplan', 'bizpick', 'bizapi', 'bizup', 'custs'];
 const siteOf = k => k === 'part' && UI.dev === 'pc' ? 'hub' : VIEWS[k].site || (SITES[k] ? k : null);
 function openPanel(k, arg = null, dev, keep) {
   if (OLD[k]) k = OLD[k](); if (k === 'home' && UI.dev === 'pc') k = 'desktop'; if (k === 'desktop' && UI.dev === 'phone') k = 'home';

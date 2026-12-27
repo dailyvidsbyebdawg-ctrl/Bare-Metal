@@ -1,7 +1,6 @@
 // The business behind your models: subscribers, plans, developers on the API, and what it all costs to run.
 // No page code in here, so the pacing tests can run it too.
 const PLK = ['free', 'plus', 'pro', 'team'], PLN = { free: 'Free', plus: 'Plus', pro: 'Pro', team: 'Business', api: 'API' };
-Object.defineProperty(PLN, 'plus', { get: () => S && S.biz && S.biz.stage < 2 ? 'Subscribers' : 'Plus' }); // it's only called Plus once there's a free plan next to it
 // message limits per day. m = how many people it draws, l = work per person next to a normal Plus user, c = how well free turns into paid
 const LIMS = {
   free: [{ n: 3, m: .5, l: .11, c: .5 }, { n: 10, m: 1, l: .22, c: 1 }, { n: 25, m: 1.3, l: .34, c: .74 }, { n: 60, m: 1.45, l: .44, c: .38 }],
@@ -12,7 +11,9 @@ const LIMS = {
 const PSHARE = { pro: .022, team: .07 }, PMUL = { plus: 1, pro: 8, team: 2.2 }, APISH = { chat: .2, code: .5, image: .3, voice: .3 }, SEAT = .22;
 const STAGE = [0, 0, 400, 2000, 20000]; // paying people needed for: your own app and a free plan, the API, then Pro and Business
 const bizNew = () => ({ stage: 1, name: '', auto: 1, line: [], man: {}, plans: { free: { on: 0, price: 0, lim: 1, use: {} }, plus: { on: 1, price: 0, lim: 2, use: {} }, pro: { on: 0, price: 0, lim: 1, use: {} }, team: { on: 0, price: 0, lim: 0, use: {} } }, api: { on: 0, pr: {} }, up: .55, mk: 1, mkT: 0, hv: 0, u: { free: 0, plus: 0, pro: 0, team: 0 }, ep: {}, ar: {}, hist: [], peak: 0, ev: 0, seen: 1 });
-function bz() { const B = S.biz ||= bizNew(); if (!B.line.length && Object.keys(S.live).length) B.line = [...new Set(Object.values(S.live))]; return B; }
+function bz() { const B = S.biz ||= bizNew(); if (!B.line.length && Object.keys(S.live).length) B.line = [...new Set(Object.values(S.live))]; if (!B.name && B.line.length) nameApp(B); return B; }
+// your first release opens your app, and it borrows that model's name until you pick one
+function nameApp(B) { const m = modelById(S.live.chat || B.line[0]); if (m) B.name = `${m.name.replace(/[-\s]?\d.*$/, '')} Chat`.slice(0, 20); }
 const payers = B => B.u.plus + B.u.pro + B.u.team, crowdN = B => payers(B) + B.u.free;
 
 /* ---------- what the market looks like ---------- */
@@ -90,7 +91,7 @@ function shareOut(m) {
 function reServe() { for (const m of S.machines) if (m.jobs.serve.length) { if (m.hand) { m.jobs.serve = m.jobs.serve.filter(id => bz().line.includes(id)); if (m.jobs.serve.length) continue; m.hand = 0; } shareOut(m); } bump(); }
 function deploy(m, keep) {
   const B = bz(), first = !B.line.length; if (keep) m.keep = 1; setLine([...B.line, m.id]); if (!m.live) { m.live = S.day; S.hype = clamp(S.hype + (m.q > (S.stat.lastBest || 0) ? .1 : .02), .6, 1.8); S.stat.lastBest = Math.max(S.stat.lastBest || 0, m.q); if (m.risk && Math.random() < m.risk) S.fx.suit = S.day + rnd(1, 3); } S.done.deploy = 1;
-  trimLine(m); reServe(); fixPlans(); bizAuto(); if (first) { const g = settleBiz(bizCfg(), 0); B.u.plus = Math.max(B.u.plus, g.T.plus * .3); } bump(); if (typeof rivCheck === 'function') rivCheck();
+  trimLine(m); reServe(); fixPlans(); bizAuto(); if (first) { const g = settleBiz(bizCfg(), 0); B.u.plus = Math.max(B.u.plus, g.T.plus * .3); emit('good', `${bz().name} is live. That’s your app! Tap to see it.`, 'open:biz'); } bump(); if (typeof rivCheck === 'function') rivCheck();
 }
 // taking a model down upsets the people who used it, unless something better replaces it
 function retire(m) { const B = bz(), t = topIn(m.d.niche); m.keep = 0; const gone = t && t.id === m.id && !liveModels().some(x => x !== m && x.d.niche === m.d.niche && x.q > m.q - 6); setLine(B.line.filter(id => id !== m.id)); reServe(); fixPlans(); if (gone) { S.hype = clamp(S.hype - .05, .6, 1.8); if (S.cu && typeof addReview === 'function') addReview(pick(['someone’s aunt', 'night_owl', 'plantmom']), 2, `They took ${m.name} away. We were in the middle of something.`, m); } bizAuto(); return gone; }
@@ -117,7 +118,7 @@ function bizTick(dt) {
   const ok = S.tripped || dark() ? 0 : Math.min(n.ok.plus || 0, B.api.on && n.rev.api > 0 ? Math.min(...Object.values(n.api).map(a => a.ok ?? 1)) : 1); B.up = clamp(B.up + dt * (ok > .97 ? .17 * (1 - B.up) : -.4 * (1 - ok) * B.up), .08, 1);
   B.peak = Math.max(B.peak, payers(B)); if (B.stage < 4 && payers(B) >= STAGE[B.stage + 1] && S.day > 6) bizUp();
 }
-function bizUp() { const B = bz(); B.stage++; B.stageD = S.day; if (B.stage === 2 && !B.name) B.name = `${(topIn('chat') || liveModels()[0]).name.replace(/[-\s]?\d.*$/, '')} Chat`.slice(0, 20); fixPlans(); bizAuto(); emit('good', ['', '', 'Enough people pay for your models to open your own app. It’s ready to name, and it has a free plan now.', 'Developers want in. You can now sell access to your models by the token.', 'You’re big enough for a Pro plan and business customers.'][B.stage], 'open:biz'); }
+function bizUp() { const B = bz(); B.stage++; B.stageD = S.day; fixPlans(); bizAuto(); emit('good', ['', '', `${B.name} is popular enough for a free plan. It’s open now, and some of those people will start paying.`, 'Developers want in. You can now sell access to your models by the token.', 'You’re big enough for a Pro plan and business customers.'][B.stage], 'open:biz'); }
 function priceWar(w, mk) {
   const B = bz(), p = appHelp(), cut = Math.round((1 - mk) * 100); B.mk = p ? +(1 - (1 - mk) * (1 - keepDevs(p))).toFixed(2) : mk; B.mkT = S.day + rnd(4, 7); B.mkW = w; news(`${w} cuts its prices for developers by ${cut}%. “We just felt like it,” says a spokesperson.`);
   if (B.auto && !B.man.api) bizAuto(); if (p) return didIt(p, `talked most of your developers into staying after ${w} cut its prices by ${cut}%`); emit('info', `${w} just cut its API prices.${B.auto && !B.man.api ? ' Autopilot matched them for now.' : ' Developers are comparing.'}`, 'open:biz');
