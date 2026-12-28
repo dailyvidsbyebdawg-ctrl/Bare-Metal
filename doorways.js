@@ -79,6 +79,9 @@
       shelf(0, z1 + .28, W - .5, 0, 3); shelf(-W / 2 + .28, -Q - 2.9, 4.4, 1, 11); shelf(W / 2 - .28, -Q - 2.9, 4.4, -1, 23); for (const x of [-1.55, 1.55]) { shelf(x + .24, -3.2, 2.5, 1, 31 + x * 4 | 0); shelf(x - .24, -3.2, 2.5, -1, 47 + x * 4 | 0); B(.96, .5, .04, '#c9302a', x, 2.3, -1.9, { sh: 0 }); B(.6, .06, .05, '#ffffff', x, 2.36, -1.89); B(.4, .05, .05, '#ffffff', x, 2.24, -1.89); B(.9, .12, 2.6, '#8d9092', x, .06, -3.2); }
       B(1, .02, .7, '#3a3d42', 0, .01, -.7); B(.5, .5, .4, '#c79a62', .15, .25, -4.6); B(.42, .34, .36, '#d0a66c', .12, .67, -4.6, { ry: .2, sh: 0 }); },
   };
+  // just the frame, for doors that show the real place behind them
+  const RV = { hub: '#33383c', cafe: '#33503e', rec: '#4a2a42', lib: '#2b4334', fish: '#d9f0ec', aqu: '#24383c', out: '#33383c', outB: '#8f8a80', gar: '#6b7276', work: '#6b7276', srv: '#d8dcdc' };
+  for (const k in RV) K['rv' + k] = (w, h) => { reveal(w, h, RV[k]); lamp(0, h * .7, .9, '#fff3e0', 1.5); };
   K.outB = (w, h) => K.out(w, h, 1); K.gar = (w, h) => K.work(w, h, 1);
 
   // bake: every corner gets its light once, so a room is one thing to draw and needs no real lamps
@@ -94,18 +97,32 @@
       const o = new T.BufferGeometry(); o.setAttribute('position', new T.Float32BufferAttribute(P0, 3)); o.setAttribute('color', new T.Float32BufferAttribute(C0, 3)); o.setIndex(I0); o.computeBoundingSphere(); out.push(o); }
     L = null; kits.set(key, out); return out;
   }
+  // The real thing: the place on the other side is drawn from where you'd be standing, and shown in the opening
+  let rt = null; const U = { t: { value: null }, r: { value: new T.Vector2(1, 1) } }, M1 = new T.Matrix4(), M2 = new T.Matrix4(), p0 = new T.Vector3(), q0 = new T.Quaternion(), s0 = new T.Vector3();
+  const paneOf = (g, w, h) => { if (g.userData.pane) return; const st = { stencilWrite: true, stencilRef: g.userData.ref, stencilFunc: T.EqualStencilFunc, fog: false }, m = new T.Mesh(g.children[0].geometry, new T.ShaderMaterial({ ...st, uniforms: U, depthTest: false, depthWrite: false, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform sampler2D t;uniform vec2 r;void main(){gl_FragColor=vec4(texture2D(t,gl_FragCoord.xy/r).rgb,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); m.position.y = h / 2; m.renderOrder = -3.5; m.frustumCulled = false; g.add(m); g.userData.pane = [m]; if (RV[g.userData.kind]) kit('rv' + g.userData.kind, w, h).forEach(q => { const e = new T.Mesh(q, new T.MeshBasicMaterial({ ...st, vertexColors: true })); e.renderOrder = -3; e.frustumCulled = false; g.add(e); g.userData.pane.push(e); }); };
+  W3.doorwayLive = (g, on) => { const u = g.userData; if (on) paneOf(g, u.w, u.h); if (u.live === !!on) return; u.live = !!on; for (const m of u.pane || []) m.visible = u.live; for (const m of u.room || []) m.visible = !u.live; };
+  // from and to are the two sides of the same door. ready() sets the scene for the other side and hands back a way to undo it
+  W3.portal = (from, to, ready) => {
+    const R1 = W3.R, Z = W3.Z(), cam = Z.cam, k = W3.qual > 1 ? .6 : .85, sz = R1.getDrawingBufferSize(new T.Vector2()), w = Math.round(sz.x * k), h = Math.round(sz.y * k); if (!rt) rt = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: W3.qual > 1 ? 0 : 4 }); if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
+    from.updateWorldMatrix(true, false); to.updateWorldMatrix(true, false); cam.updateMatrixWorld(); p0.copy(cam.position); q0.copy(cam.quaternion);
+    M1.copy(to.matrixWorld).multiply(M2.makeRotationY(Math.PI)).multiply(M2.makeTranslation(0, 0, Q)).multiply(M2.copy(from.matrixWorld).invert()).multiply(cam.matrixWorld); M1.decompose(cam.position, cam.quaternion, s0); cam.updateMatrixWorld();
+    { // cut off everything in front of the doorway, so the back of the building over there isn't in the way
+      const n = new T.Vector3(0, 0, 1).transformDirection(to.matrixWorld), at = new T.Vector3(0, 0, .05).applyMatrix4(to.matrixWorld), v = cam.matrixWorldInverse; at.applyMatrix4(v); n.transformDirection(v); const c = new T.Vector4(n.x, n.y, n.z, -n.dot(at)); if (c.w < -.05) { const P1 = cam.projectionMatrix.elements, q = new T.Vector4((Math.sign(c.x) + P1[8]) / P1[0], (Math.sign(c.y) + P1[9]) / P1[5], -1, (1 + P1[10]) / P1[14]); c.multiplyScalar(2 / c.dot(q)); P1[2] = c.x; P1[6] = c.y; P1[10] = c.z + 1; P1[14] = c.w; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); } }
+    const pl = W3.playerG(), pv = pl.visible, back = ready(), sn = R1.shadowMap.needsUpdate, au = R1.shadowMap.autoUpdate; pl.visible = false; from.visible = false; R1.shadowMap.needsUpdate = false; R1.shadowMap.autoUpdate = false;
+    R1.setRenderTarget(rt); R1.clear(); R1.render(Z.scene, cam); R1.setRenderTarget(null); R1.shadowMap.needsUpdate = sn; R1.shadowMap.autoUpdate = au; back(); pl.visible = pv; from.visible = true; cam.position.copy(p0); cam.quaternion.copy(q0); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); U.t.value = rt.texture; U.r.value.copy(sz);
+  };
   let ref = 0; const kept = {}, soon = [];
   // rooms are put together one at a time in quiet moments, so the first time a door opens nothing stutters
   const readySoon = () => { const g = soon.shift(); if (g) g.userData.fill(); if (soon.length) setTimeout(readySoon, 160); };
   // kind of room, size of the opening, height of its sill. Sits on the wall and looks along -z
   W3.doorway = (kind, w, h, tag) => {
     if (tag && kept[tag]) return kept[tag];
-    const g = new T.Group(), id = ref = ref % 250 + 1, st = { stencilWrite: true, stencilRef: id, fog: false }; g.visible = false; g.userData.kind = kind; g.userData.noMono = 1;
+    const g = new T.Group(), id = ref = ref % 250 + 1, st = { stencilWrite: true, stencilRef: id, fog: false }; g.visible = false; g.userData.kind = kind; g.userData.noMono = 1; Object.assign(g.userData, { ref: id, w, h, room: [] });
     const mask = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ ...st, colorWrite: false, depthWrite: false, stencilZPass: T.ReplaceStencilOp })), seal = new T.Mesh(mask.geometry, new T.MeshBasicMaterial({ colorWrite: false, fog: false, stencilWrite: true, stencilRef: id, stencilFunc: T.EqualStencilFunc })); mask.renderOrder = -4; seal.renderOrder = -1; for (const o of [mask, seal]) { o.position.y = h / 2; g.add(o); }
-    g.userData.fill = () => { if (g.userData.set) return; g.userData.set = 1; kit(kind, w, h).forEach((q, i) => { const m = new T.Mesh(q, new T.MeshBasicMaterial({ ...st, vertexColors: true, stencilFunc: T.EqualStencilFunc })); m.renderOrder = -3; m.frustumCulled = false; g.add(m); if (!i) g.userData.body = m; }); }; if (tag) kept[tag] = g; soon.push(g); if (soon.length === 1) setTimeout(readySoon, 900); return g;
+    g.userData.fill = () => { if (g.userData.set) return; g.userData.set = 1; kit(kind, w, h).forEach((q, i) => { const m = new T.Mesh(q, new T.MeshBasicMaterial({ ...st, vertexColors: true, stencilFunc: T.EqualStencilFunc })); m.renderOrder = -3; m.frustumCulled = false; m.visible = !g.userData.live; g.add(m); g.userData.room.push(m); if (!i) g.userData.body = m; }); }; if (tag) kept[tag] = g; soon.push(g); if (soon.length === 1) setTimeout(readySoon, 900); return g;
   };
   // k is how far the door is open, day is 1 at noon and 0 at night
-  W3.doorwayOpen = (g, k, day = 1) => { const on = k > .004; if (on) { g.userData.fill(); if (/^out/.test(g.userData.kind)) { g.userData.body.material.color.setRGB(.1 + .9 * day, .13 + .87 * day, .22 + .78 * day); } } g.visible = on; };
+  W3.doorwayOpen = (g, k, day = 1) => { const on = k > .004; if (on && !g.userData.live) { g.userData.fill(); if (/^out/.test(g.userData.kind)) { g.userData.body.material.color.setRGB(.1 + .9 * day, .13 + .87 * day, .22 + .78 * day); } } g.visible = on; };
   // people draw before the pane, so someone can walk right into the room behind it
   W3.early = o => { if (!o || o.userData.early) return; o.userData.early = 1; o.traverse(m => { if (m.isMesh && m.material && !m.material.transparent) m.renderOrder = -2; }); };
 })();
