@@ -64,7 +64,7 @@ const spin0 = () => { spinA = spinD = spinT = spinF = spinG = 0; };
 // change one design setting, then show what it did
 function tweak(key, fn) { const p = FXV; fn(lab()); render(); fxKey = key; fxBase = p; labOut(key); snd('tap'); }
 const ACT = {
-  ...SOCACT, ...W3.DECACT, ...NBACT, ...FIXACT, ...WEEKACT, ...PASTEACT, ...BIZACT, ...REWACT, ...LZACT, ...ENDACT, ...TOWNACT, ...AIRACT, ...GROWACT, ...CREWACT, ...NETACT, ...COACT, ...TVACT,
+  ...SOCACT, ...W3.DECACT, ...NBACT, ...FIXACT, ...WEEKACT, ...PASTEACT, ...BIZACT, ...REWACT, ...LZACT, ...ENDACT, ...TOWNACT, ...AIRACT, ...RVACT, ...GROWACT, ...CREWACT, ...NETACT, ...COACT, ...TVACT,
   open: k => openPanel(k), goback: goBack, model: id => openPanel('model', id), rig: id => { spin0(); openPanel('rig', id); }, item: id => { spin0(); openPanel('item', id); }, part: id => { spin0(); openPanel('part', id); }, thread: id => openPanel('thread', id),
   browse: () => openPanel(UI.f.site || 'ubay'), uhome: () => { Object.assign(uf(), { k: '', q: '' }); openPanel('ubay', null, UI.dev, UI.cur === 'ubay'); }, fitk: u => { S.fitK = { uid: +u, known: fitCore(fitPool()).map(x => x.uid) }; for (const k of ['board', 'cpu', 'ram', 'cooler']) delete (S.bl || {})[k]; bump(); snd('tap'); render(); }, ukind: k => { const f = uf(); f.k = UI.cur === 'ubay' && f.k === k ? '' : k; f.q = ''; openPanel('ubay', null, UI.dev, UI.cur === 'ubay'); }, usort: v => { uf().s = v; render(); }, ufit: () => { uf().fit = !uf().fit; render(); },
   fd: k => { UI.f.data = UI.f.data === k ? 'all' : k; render(); }, pickt: id => { UI.f.tech = id; render(); $('#sheet-body').scrollTo({ top: 0, behavior: 'smooth' }); snd('tap'); }, preset: k => { const p = FXV; say(preset(k), '', 'tap'); fxKey = 'x'; labOut('n'); fxBase = p; labOut('n'); },
@@ -205,7 +205,7 @@ function loop(t) {
   if (LZ.on) lzTick(dt); if (playing) { netTick(dt); if (VISIT) VISIT.s.day = Math.floor(VISIT.s.day) + S.day % 1; coTick(dt); }
   if (GP.on || UI.cur === 'play') { gameFrame(dt); if (UI.cur === 'play') { if (UI.arg && !GP.on) gameStart(UI.arg); hudT += dt; saveT += dt; if (hudT > .25) { hudT = 0; music(); } if (saveT > 6) { saveT = 0; save(); } return; } }
   W3.decoTick(dt); if (playing) { W3.heatStep(dt); ambStep(dt); if (!LZ.on) rewStep(dt); if (speed) nbTick(dt); } if ((UI.cur || W3.benchOn || W3.DM.on) && playing) { // part photos fill in one per frame; the spec sheet spins
-    const el = W3.R.domElement; for (let i = 0, im; i < 2 && (im = $('[data-photo]')); i++) { im.src = W3.photo(im.dataset.photo); im.removeAttribute('data-photo'); }
+    const el = W3.R.domElement; for (let i = 0, im; i < 2 && (im = $('[data-photo]')); i++) { im.src = W3.photo(im.dataset.photo); im.removeAttribute('data-photo'); } if (UI.cur === 'rigs') rvTick();
     if ($('#donut')) drawDonut(dt); fixTick(dt); if ($('#aq')) drawAq(dt); if ($('#fowv')) fowDraw($('#fowv')); if ($('#mgc')) mgTick(dt); playTick(dt); if ($('#catv')) { trTick(dt); drawCat(dt); } if (UI.cur === 'talk') chatTick(dt);
     if ($('#pcv')) { if (!spinP) spinA += dt * .5; drawPC(); } const sp = $('#spin'); if (sp) { if (!spinP) spinA += dt * .5; const n = Math.min(560, el.width, el.height), q = W3.shot(sp.dataset.id, n, Math.sin(spinA) * (spinF ? .45 : .9) + spinD, spinT + (spinG += (spinF - spinG) * Math.min(1, dt * 7)), +sp.dataset.bk || 0); if (sp.width !== n) sp.width = sp.height = n; sp.getContext('2d').drawImage(...q, 0, 0, n, n); }
   }
