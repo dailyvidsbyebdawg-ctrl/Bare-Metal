@@ -142,14 +142,25 @@ cv.addEventListener('pointermove', e => {
   if (LASER.on) { if (e.pointerType === 'mouse' || LASER.id === e.pointerId) W3.laserAt(e.clientX / SCR.w, e.clientY / SCR.h); return; }
   const p = ptr.get(e.pointerId); if (!p || !playing) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
   if (stick && stick.id === e.pointerId) { let x = (e.clientX - stick.x) / 52, y = (e.clientY - stick.y) / 52; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } W3.input.sx = x; W3.input.sy = -y; $('#stick i').style.transform = `translate(${x * 34}px,${y * 34}px)`; return; }
-  const o = [...ptr.entries()].filter(([i]) => !stick || i !== stick.id); if (W3.benchOn) { if (B.paste) return; if (o.length < 2) return W3.benchRot(dx, dy); const d = Math.hypot(o[0][1].x - o[1][1].x, o[0][1].y - o[1][1].y); if (pinch) W3.benchZoom(pinch / Math.max(d, 1), dx / 2, dy / 2); pinch = d; moved = 99; return; } if (o.length === 2) { const d = Math.hypot(o[0][1].x - o[1][1].x, o[0][1].y - o[1][1].y); if (pinch) W3.zoom((pinch - d) * .006); pinch = d; return; } W3.look(dx, dy);
+  const o = [...ptr.entries()].filter(([i]) => !stick || i !== stick.id); if (W3.benchOn) { if (B.paste) return; if (o.length < 2) return W3.benchRot(dx, dy); const d = Math.hypot(o[0][1].x - o[1][1].x, o[0][1].y - o[1][1].y); if (pinch) W3.benchZoom(pinch / Math.max(d, 1), dx / 2, dy / 2); pinch = d; moved = 99; return; } if (o.length > 1) { const d = Math.hypot(o[0][1].x - o[1][1].x, o[0][1].y - o[1][1].y); if (pinch) W3.zoom((pinch - d) * .006); pinch = d; return; } W3.look(dx, dy);
 });
+const stickOff = () => { stick = null; W3.input.sx = W3.input.sy = 0; $('#stick').classList.remove('on'); $('#stick').style.left = $('#stick').style.top = ''; $('#stick i').style.transform = ''; };
+// a finger that leaves is forgotten by every mode, whichever one it landed in
 const up = e => {
-  if (W3.DM.on) return W3.decoUp(e); if (PM.on) return camUp(e);
-  if (!ptr.delete(e.pointerId)) return; pinch = 0; if (stick && stick.id === e.pointerId) { stick = null; W3.input.sx = W3.input.sy = 0; $('#stick').classList.remove('on'); $('#stick').style.left = $('#stick').style.top = ''; $('#stick i').style.transform = ''; return; }
+  const had = ptr.delete(e.pointerId), st = stick && stick.id === e.pointerId; if (had) pinch = 0; if (st) stickOff(); if (!PM.on && PM.pt) PM.pt.delete(e.pointerId); if (!W3.DM.on && W3.DM.pt) W3.DM.pt.delete(e.pointerId);
+  if (W3.DM.on) return W3.decoUp(e); if (PM.on) return camUp(e); if (!had || st) return;
   if (W3.benchOn && e.type === 'pointerup' && moved < 9 && !B.res) { const h = W3.benchPick(e.clientX / SCR.w, e.clientY / SCR.h); if (CO.bench === 'guest') { if (h === 'ghost') ACT.gb('spot'); } else if (B.paste) return; else if (h === 'ghost') benchInstall(); else if (h && !B.sel) benchRemove(h); }
 };
-cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('wheel', e => { e.preventDefault(); if (W3.DM.on) { W3.DM.d = clamp(W3.DM.d * (1 + e.deltaY * .001), 3, 60); return; } if (PM.on) { PM.d = clamp(PM.d * (1 + e.deltaY * .001), .7, 16); return; } if (W3.benchOn) return W3.benchZoom(1 + e.deltaY * .001, 0, 0); W3.zoom(e.deltaY * .001); }, { passive: false });
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+// phones sometimes never say that a finger left (a screenshot, a swipe to another app, a notification), so check the list against the fingers that are really there
+const fingers = () => [...new Set([...ptr.keys(), ...(W3.DM.pt ? W3.DM.pt.keys() : []), ...(PM.pt ? PM.pt.keys() : [])])], liftOff = L => { for (const id of L) up({ pointerId: id, type: 'pointercancel' }); };
+let real = []; const fingerAt = id => { const q = (W3.DM.on && W3.DM.pt && W3.DM.pt.get(id)) || (PM.on && PM.pt && PM.pt.get(id)), p = ptr.get(id); return q || (p ? [p.x, p.y] : [-999, -999]); };
+// each real touch claims the nearest finger on the list, and whatever nobody claims is gone
+const recount = () => { const L = fingers(); if (L.length <= real.length) return; for (const [x, y] of real) { let k = 0, best = 1e9; L.forEach((id, i) => { const [a, c] = fingerAt(id), d = Math.hypot(a - x, c - y); if (d < best) { best = d; k = i; } }); L.splice(k, 1); } liftOff(L); };
+for (const k of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) addEventListener(k, e => { real = [...e.touches].filter(t => t.target === cv).map(t => [t.clientX, t.clientY]); if (k !== 'touchmove') setTimeout(recount, 0); }, { capture: true, passive: true });
+const allUp = () => { liftOff(fingers()); LASER.id = null; document.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true })); };
+addEventListener('blur', allUp); addEventListener('pagehide', allUp); document.addEventListener('visibilitychange', () => { if (document.hidden) allUp(); });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (W3.DM.on) { W3.DM.d = clamp(W3.DM.d * (1 + e.deltaY * .001), 3, 60); return; } if (PM.on) { PM.d = clamp(PM.d * (1 + e.deltaY * .001), .7, 16); return; } if (W3.benchOn) return W3.benchZoom(1 + e.deltaY * .001, 0, 0); W3.zoom(e.deltaY * .001); }, { passive: false });
 let down = 0; addEventListener('pointerdown', () => { down = 1; }, true); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => setTimeout(() => { down = 0; }, 60), true);
 
 /* ---------- loop ---------- */
