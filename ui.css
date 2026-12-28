@@ -441,3 +441,6 @@ body.outside #goal{display:none}body.outside #goal.way{display:flex;gap:10px;ali
 @media(min-width:821px) and (min-height:501px){.bench #bench:has(>.bfa){max-height:calc(100% - 110px)}}
 @media (max-height:700px) and (orientation:portrait){.bench #bench:has(>.bfa){max-height:calc(61% + var(--sb))}}
 #bench>.bfa{position:relative}
+/* selling a whole PC */
+.rsw{margin:12px 0;font-weight:600}.rso{margin:10px 0;padding:13px 14px;border-radius:12px;background:var(--pn,rgba(255,255,255,.07));box-shadow:inset 0 0 0 1px var(--ln,rgba(255,255,255,.14))}.rso header{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.rso header strong{font-size:16.5px}.rso header b{font-size:20px;font-variant-numeric:tabular-nums}.rso p{margin:5px 0 10px;font-size:15px;line-height:1.42}.rso .btn{width:100%;margin:0;text-align:center}.rso .row{display:flex;gap:9px}.rso .row .btn{flex:1}.rsq{box-shadow:inset 0 0 0 2px #ffb454}
+button.rsb{width:100%;border:0;color:inherit;font:inherit;text-align:left}.rsb div,.rsl div{flex:1;min-width:0}.rsl img{width:58px;height:58px;border-radius:9px;object-fit:cover}

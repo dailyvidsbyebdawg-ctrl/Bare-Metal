@@ -385,6 +385,27 @@ function offer(L, frac) {
 const newPrice = p => twist('shelf') && p.neu && p.kind !== 'furn' && !p.deal ? Math.round(p.neu * .75) : p.neu || (p.deal ? Math.round(p.used * 1.12 / 50) * 50 : 0);
 function buyNew(id, n = 1) { const p = { neu: newPrice(P[id]) }; if (banned(P[id])) return 'Sold out everywhere, along with every other NVIDIA card. Get a model to 60 first.'; if (!dealt(P[id])) return `The dealer wants to see a model score of ${P[id].deal} first.`; if (!P[id].deal && stockOf(id) < n) return stockOf(id) ? `Only ${stockOf(id)} left. Someone just grabbed the others.` : 'Sold out. The store restocks every morning.'; if (S.cash < p.neu * n) return 'Not enough cash.'; if (!P[id].deal && P[id].kind !== 'paste') S.stock[id] -= n; for (let i = 0; i < n; i++) order({ uid: uid(), id, wear: 0, paid: p.neu, warranty: S.day + 40 }, p.neu, .08); S.done.order = 1; return ''; }
 const sellPrice = it => P[it.id].kind === 'paste' ? Math.max(1, Math.round(P[it.id].used * tubeLeft(it) / P[it.id].g)) : it.dead ? Math.round(P[it.id].used * .06) : Math.round(P[it.id].used * (it.dent ? .55 : 1) * (twist('shelf') ? .54 : twist('scrap') ? .63 : .72) * (1 - it.wear * .5) * (typeof bookOn === 'function' && bookOn('sell') ? 1.06 : 1));
+/* ---------- selling a whole PC ---------- */
+// what it brings: apart = every piece sold on its own, now = a reseller takes it today, fair and high = asking prices on uBay
+const SMUL = { now: .92, fair: 1.05, high: 1.2 };
+function rigWorth(m) {
+  if (m.sys) { const v = P[m.sys].neu; return { apart: 0, now: Math.round(v * .55), fair: Math.round(v * .6), high: Math.round(v * .66) }; }
+  const L = partsOf(m.parts), apart = L.reduce((a, x) => a + sellPrice(x), 0), whole = L.reduce((a, x) => a + sellPrice(x) * (x.sick ? .6 : 1), 0) * (1 - .08 * Math.min(1, m.dust || 0)); return { apart, ...Object.fromEntries(Object.entries(SMUL).map(([k, v]) => [k, Math.max(1, Math.round(whole * v))])) };
+}
+const BUYERS = [['Priyanka', 'My thesis simulation takes nine days. I’d like it to take one.'], ['Teodor', 'I run a game server for forty people who won’t stop texting me.'], ['Nadine', 'I just want something that was built by a person.'], ['Coach Ruiz', 'The robotics club pooled their money. Please be gentle.'], ['Ingrid', 'I render tiny houses for model trains. It’s a serious business.'], ['Lotte', 'My old one still has a floppy drive. I’m ready.'], ['Anders', 'Do you throw in the screws? I always lose the screws.'], ['Femi and Jo', 'It’s for our kid. She’s eleven and she already knows what a PCIe lane is.'], ['Sam K.', 'No lowballs, I know what I have. Wait, you have it. Sorry. Habit.'], ['Marguerite', 'I cut wedding videos. My laptop sounds like a helicopter.']];
+const LABS = [['A weather lab', 'We simulate hailstorms. We need more hail.'], ['An animation studio', 'Forty shots of a computer goose, due Friday. Please.'], ['A university', 'The committee met for six months. The answer is yes.']];
+const saleWait = k => k === 'high' ? rnd(1.6, 5) : rnd(.35, 1.5);
+function listRig(m, k) { m.sale = { k, ask: rigWorth(m)[k], d: S.day, due: S.day + saleWait(k), n: 0 }; }
+function saleTick() {
+  for (const m of S.machines) { const s = m.sale; if (!s || m.broken) continue; if (s.offer) { if (S.day > s.offer.until) { s.offer = null; s.due = S.day + saleWait(s.k) * .6; } continue; } if (S.day < s.due) continue;
+    const [who, say] = pick((m.sys ? LABS : BUYERS).filter(b => b[0] !== s.last)); s.last = who; s.offer = { who, say, price: Math.max(1, Math.round(s.ask * (s.k === 'high' ? rnd(.88, 1) : rnd(.96, 1)))), until: S.day + 3 }; if (!s.n++) emit('info', `${who} wants to buy ${m.name} for $${s.offer.price.toLocaleString('en-US')}. Tap to answer.`, 'sellpc:' + m.id); else emit('log', `${who} made an offer on ${m.name}.`); }
+}
+function rigGone(m, cash) { S.cash += cash; S.stat.rigsold = (S.stat.rigsold || 0) + 1; S.stat.rigcash = (S.stat.rigcash || 0) + cash; S.machines = S.machines.filter(x => x !== m); if (S.catOn === m.id) S.catOn = 0; bump(); if (typeof reServe === 'function') reServe(); }
+// what stops or slows down once this PC is gone
+function rigMissed(m) {
+  const o = []; if (m.broken || !m.on) return o; const T = trainers(); if (S.run && m.jobs.train) o.push(T.vram - trainMem(m) < trainVram(S.run.d).total ? `Training ${S.run.d.name} needs this PC’s memory, so it will pause until you make up for it.` : `It’s helping train ${S.run.d.name}, which will take longer without it.`);
+  const alone = m.jobs.serve.map(modelById).filter(x => x && servers(x.id).ms.every(q => q === m)); if (alone.length) o.push(S.machines.some(q => q !== m && q.jobs.serve.length && running(q) && vramOf(q) >= serveVram(alone[0])) ? `It’s the only one serving ${andL(alone.map(x => x.name))} right now. Another PC will pick that up.` : `Nothing else is serving ${andL(alone.map(x => x.name))}, so your customers will wait until another PC does.`); return o;
+}
 function sell(it) { const v = sellPrice(it); S.cash += v; S.inv = S.inv.filter(x => x !== it); return v; }
 function refund(it) {
   S.inv = S.inv.filter(x => x !== it);
@@ -545,7 +566,7 @@ function tick(dt) {
   // breaker
   if (!S.tripped && f.load > supplyKw()) { S.overT += dt; if (S.overT > .025) trip(`Breaker tripped: ${f.load.toFixed(1)} kW on a ${supplyKw()} kW supply.`); } else S.overT = Math.max(0, S.overT - dt);
   if (S.tripped && S.tech_staff && S.day > S.tripT + .06) { S.tripped = false; for (const m of S.machines) if (m.jobs.train && f.kw > supplyKw() * .8) m.limit = .6; emit('info', 'Your tech reset the breaker.'); }
-  if (typeof wireTick === 'function') wireTick(dt); if (S.crew) crewTick(dt);
+  if (typeof wireTick === 'function') wireTick(dt); if (S.crew) crewTick(dt); saleTick();
   for (const m of S.machines) if (running(m)) tickMachine(m, dt);
   tickRun(dt); tickJob(dt); if (typeof tickPets === 'function') tickPets(dt);
   if (typeof shopTick === 'function') shopTick(); for (const o of S.orders) if (!o.here && !o.pick && S.day > o.eta) { o.here = true; emit('pkg', 'A package is at the door.'); }

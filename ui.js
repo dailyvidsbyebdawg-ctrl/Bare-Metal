@@ -83,7 +83,7 @@ const SITES = { ubay: ['uBay', 'ubay.com', 'U'], blist: ['Build List', 'buildlis
 const STUDIO = { design: 'Design', run: 'Training', models: 'Models', biz: 'App', research: 'Research' };
 const OLD = { lab: () => S.run ? 'run' : 'design', tech: () => 'research', fac: () => 'power', data: () => 'bazaar', store: () => 'hub', rank: () => 'arena', inv: () => 'parts', gigs: () => 'msgs', deal: () => 'msgs', set: () => 'settings', move: () => 'nestly' };
 const VIEWS = {}; // filled in by web.js, studio.js and phone.js: name -> { t: title, v: arg => html, site, live }
-const BOX = ['rig', 'rack', 'tune', 'tank', 'fishes', 'fstore', 'cat', 'catshop', 'trick', 'catplay', 'breed', 'fshow', 'fix', 'look']; // a machine's own menu, opened by walking up to it
+const BOX = ['rig', 'rack', 'tune', 'tank', 'fishes', 'fstore', 'cat', 'catshop', 'trick', 'catplay', 'breed', 'fshow', 'fix', 'look', 'sellpc']; // a machine's own menu, opened by walking up to it
 const PC_ONLY = ['stem', 'game', 'mypc', 'play', 'desktop', 'design', 'research', 'bazaar', 'arena', 'hub'], LABPG = ['model', 'grow', 'talk', 'launch', 'launchlive'], BIZPG = ['bizplan', 'bizpick', 'bizapi', 'bizup', 'custs'];
 const siteOf = k => k === 'part' && UI.dev === 'pc' ? 'hub' : VIEWS[k].site || (SITES[k] ? k : null);
 function openPanel(k, arg = null, dev, keep) {
@@ -128,7 +128,7 @@ function toast(kind, msg, act) { S.log ||= []; S.log.unshift([S.day, msg, kind])
 /* ---------- workbench ---------- */
 const B = { sel: null, res: null };
 function openBench(m) { W3.benchHome();
-  if (VISIT || W3.OUT.on) return toast('info', 'Your workbench is at home.'); closePanel(); S.bench ||= emptyBuild(); S.bench.fan ||= []; if (m) { if (S.bench.case) { toast('warn', 'Clear the workbench first. There’s a build on it.'); } else { S.bench = m.parts; S.benchName = m.name; S.benchDesk = !!m.desk; S.benchKeep = { jobs: m.jobs, limit: m.limit, dust: m.dust, look: m.look }; S.machines = S.machines.filter(x => x !== m); bump(); } }
+  if (VISIT || W3.OUT.on) return toast('info', 'Your workbench is at home.'); closePanel(); S.bench ||= emptyBuild(); S.bench.fan ||= []; if (m) { if (S.bench.case) { toast('warn', 'Clear the workbench first. There’s a build on it.'); } else { if (m.sale) toast('info', `Your uBay listing for ${m.name} ended, since it’s being worked on.`); S.bench = m.parts; S.benchName = m.name; S.benchDesk = !!m.desk; S.benchKeep = { jobs: m.jobs, limit: m.limit, dust: m.dust, look: m.look }; S.machines = S.machines.filter(x => x !== m); bump(); } }
   if (!S.bench.case) { S.benchDesk = false; S.benchName = ''; S.benchKeep = null; }
   B.sel = null; B.res = null; B.kind = null; B.paste = null; B.pasted = 0; B.was = m && full8(S.bench) ? rigStats(S.bench, S.benchKeep || {}) : null; W3.benchFx.clear(); W3.benchOn = true; W3.benchLive = false; document.body.classList.add('bench'); W3.benchDraw(); benchUI();
 }
