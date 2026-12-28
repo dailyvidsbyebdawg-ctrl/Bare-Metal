@@ -301,7 +301,7 @@ function cloneMachine(m) {
 function nextName(n) { const b = n.replace(/ \d+$/, ''); let i = 2; while (S.machines.some(m => m.name === `${b} ${i}`)) i++; return `${b} ${i}`; }
 function buySys(id) {
   const p = P[id], e = canPlace(true, p.u);
-  if (!dealt(p)) return `The dealer wants to see a model score of ${p.deal} first.`; if (e) return e; if (p.liquid && !hasLiquid()) return 'This rack is liquid cooled. Install a liquid loop first.';
+  if (!dealt(p)) return `Terra Tech wants to see a model score of ${p.deal} first.`; if (e) return e; if (p.liquid && !hasLiquid()) return 'This rack is liquid cooled. Install a liquid loop first.';
   if (S.cash < p.neu) return 'Not enough cash.';
   S.cash -= p.neu; S.machines.push({ id: uid(), sys: id, name: S.machines.some(m => m.name === p.name) ? nextName(p.name) : p.name, jobs: { ...noJobs(), rent: 1 }, on: true, broken: '', limit: 1, dust: 0 }); bump();
   return '';
@@ -347,15 +347,15 @@ function refreshStock(truck) { S.stock = rollShelf(truck, 0); if (!truck) S.gsto
 function rollShelf(truck, gb) {
   const O = {}, dry = S.fx.scarce > S.day ? .45 : 1, biz = [1, 1, 2, 4, 6][S.place] || 12;
   const add = (p, hot) => { const id = p.kind === 'gpu' ? pickVar(p.id) : p.id; O[id] = (O[id] || 0) + Math.ceil((hot ? rnd(.3, 2) : rnd(2, 6)) * biz * (truck ? 2 : 1)); };
-  const all = Object.values(P).filter(p => p.neu && !p.deal && !['furn', 'sys', 'paste'].includes(p.kind) && (!gb || homePart(p)));
+  const all = Object.values(P).filter(p => p.neu && !p.deal && !['furn', 'sys', 'paste'].includes(p.kind) && (typeof ttOnly !== 'function' || !ttOnly(p)) && (!gb || homePart(p)));
   for (const p of all) { if (banned(p) || (twist('scrap') && p.kind === 'gpu')) continue; const w = Math.min(1, rareW(p) * 3), hot = w < .75 && !twist('shelf'); if (Math.random() < (twist('shelf') ? .35 + .65 * w : truck ? .55 + .45 * w : (gb ? .1 + .72 * w : .08 + .84 * w) * dry)) { add(p, hot); if (p.kind === 'gpu' && Math.random() < .5) add(p, hot); } }
   // the cheapest new part of each kind never runs dry
   for (const k of Object.keys(KINDS)) { if (k === 'gpu' && twist('scrap')) continue; const p = all.filter(p => p.kind === k && !banned(p)).sort((a, b) => a.neu - b.neu)[0]; if (p && !Object.keys(O).some(id => P[id].kind === k)) add(p); }
   return O;
 }
 const homePart = p => p.neu < 4000 && !(p.socket && SERVER_SOCKETS.includes(p.socket)) && p.cls !== 'server' && !/RDIMM/.test(p.mem || '') && p.shape !== 'server' && !p.passive && !(p.kind === 'psu' && p.w > 1700);
-const shelfOf = s => s === 'gb' ? S.gstock ||= rollShelf(0, 1) : S.stock;
-const stockOf = (id, s) => { if (P[id].kind === 'paste') return P[id].neu && (s !== 'gb' || P[id].neu < 16) ? 99 : 0; const L = shelfOf(s); return L && !Array.isArray(L) ? L[id] || 0 : 0; };
+const shelfOf = s => s === 'tt' ? ttShelf() : s === 'gb' ? S.gstock ||= rollShelf(0, 1) : S.stock;
+const stockOf = (id, s) => { if (s === 'tt') return ttSells(id) ? 99 : 0; if (P[id].kind === 'paste') return P[id].neu && (s !== 'gb' || P[id].neu < 16) ? 99 : 0; const L = shelfOf(s); return L && !Array.isArray(L) ? L[id] || 0 : 0; };
 const clock = d => { const m = Math.floor(d % 1 * 1440); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60 / 10) * 10).padStart(2, '0')}`; };
 const news = t => { (S.news ||= []).unshift([S.day, t]); S.news.length = Math.min(12, S.news.length); };
 function makeListing(p, pump) {
@@ -388,7 +388,7 @@ function offer(L, frac) {
   return ok;
 }
 const newPrice = p => twist('shelf') && p.neu && p.kind !== 'furn' && !p.deal ? Math.round(p.neu * .75) : p.neu || (p.deal ? Math.round(p.used * 1.12 / 50) * 50 : 0);
-function buyNew(id, n = 1, s = 'hub', k = 1) { const p = { neu: Math.max(1, Math.round((typeof priceAt === 'function' ? priceAt(P[id], s) : newPrice(P[id])) * k)) }; if (banned(P[id])) return 'Sold out everywhere, along with every other NVIDIA card. Get a model to 60 first.'; if (!dealt(P[id])) return `The dealer wants to see a model score of ${P[id].deal} first.`; if (!P[id].deal && stockOf(id, s) < n) return stockOf(id, s) ? `Only ${stockOf(id, s)} left. Someone just grabbed the others.` : 'Sold out. The store restocks every morning.'; if (S.cash < p.neu * n) return 'Not enough cash.'; if (!P[id].deal && P[id].kind !== 'paste') shelfOf(s)[id] -= n; for (let i = 0; i < n; i++) order({ uid: uid(), id, wear: 0, paid: p.neu, warranty: S.day + 40 }, p.neu, .08); S.done.order = 1; return ''; }
+function buyNew(id, n = 1, s = 'hub', k = 1) { const p = { neu: Math.max(1, Math.round((typeof priceAt === 'function' ? priceAt(P[id], s) : newPrice(P[id])) * k)) }; if (banned(P[id])) return 'Sold out everywhere, along with every other NVIDIA card. Get a model to 60 first.'; if (!dealt(P[id])) return `Terra Tech wants to see a model score of ${P[id].deal} first.`; if (!P[id].deal && stockOf(id, s) < n) return stockOf(id, s) ? `Only ${stockOf(id, s)} left. Someone just grabbed the others.` : 'Sold out. The store restocks every morning.'; if (S.cash < p.neu * n) return 'Not enough cash.'; if (!P[id].deal && P[id].kind !== 'paste' && s !== 'tt') shelfOf(s)[id] -= n; for (let i = 0; i < n; i++) order({ uid: uid(), id, wear: 0, paid: p.neu, warranty: S.day + 40 }, p.neu, .08); S.done.order = 1; return ''; }
 const sellPrice = it => P[it.id].kind === 'paste' ? Math.max(1, Math.round(P[it.id].used * tubeLeft(it) / P[it.id].g)) : it.dead ? Math.round(P[it.id].used * .06) : Math.round(P[it.id].used * (it.dent ? .55 : 1) * (twist('shelf') ? .54 : twist('scrap') ? .63 : .72) * (1 - it.wear * .5) * (typeof bookOn === 'function' && bookOn('sell') ? 1.06 : 1));
 /* ---------- selling a whole PC ---------- */
 // what it brings: apart = every piece sold on its own, now = a reseller takes it today, fair and high = asking prices on uBay
@@ -524,7 +524,7 @@ function finishRun() {
   const r = S.run; if (r.d.from !== undefined && typeof growDone === 'function' && growDone(r)) return; const sc = scoreOf(r.d, r.health);
   const ins = Math.max(1, Math.round(sc.q / 11)) + (sc.q > S.stat.best + 1 ? 3 : 0) + (S.crew && hasPerk('notes') ? 1 : 0);
   const m = { id: uid(), name: r.d.name, d: r.d, q: sc.q, parts: sc.parts, risk: sc.mi.risk, loss: r.loss.filter((_, i) => i % 3 === 0), born: S.day, ins, quant: 'fp16', tier: 1, earned: 0 };
-  S.models.unshift(m); S.ins += ins; S.stat.runs++; { const was = S.stat.best, got = Object.values(P).filter(p => p.deal > was && p.deal <= m.q); if (got.length) emit('good', `Data center dealers saw your score. They’ll now sell you the ${got.slice(0, 2).map(p => p.name).join(' and the ')}${got.length > 2 ? ` and ${got.length - 2} more` : ''}.`); } S.stat.best = Math.max(S.stat.best, m.q); S.run = null;
+  S.models.unshift(m); S.ins += ins; S.stat.runs++; { const was = S.stat.best, got = Object.values(P).filter(p => p.deal > was && p.deal <= m.q); if (got.length) emit('good', `Terra Tech saw your score. They’ll now sell you the ${got.slice(0, 2).map(p => p.name).join(' and the ')}${got.length > 2 ? ` and ${got.length - 2} more` : ''}.`); } S.stat.best = Math.max(S.stat.best, m.q); S.run = null;
   bump();
   emit('model', m);
 }

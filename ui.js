@@ -79,13 +79,13 @@ const fitTag = p => { const t = p.kind === 'sys' ? '' : matchTag(p); return !t ?
 
 /* ---------- router ---------- */
 // web = opens in the computer's browser, studio = the AI Studio program, rigs = Rig Manager; everything else is a phone app
-const SITES = { ubay: ['uBay', 'ubay.com', 'U'], blist: ['Build List', 'buildlist.io', 'B'], hub: ['Micro Hub', 'microhub.com', 'M'], gb: ['Good Buys', 'goodbuys.com', 'G'], bazaar: ['DataBazaar', 'databazaar.org', 'D'], arena: ['ModelArena', 'modelarena.net', 'A'], nestly: ['Nestly', 'nestly.homes', 'N'] };
+const SITES = { ubay: ['uBay', 'ubay.com', 'U'], blist: ['Build List', 'buildlist.io', 'B'], hub: ['Micro Hub', 'microhub.com', 'M'], gb: ['Good Buys', 'goodbuys.com', 'G'], tt: ['Terra Tech', 'terratech.com', 'T'], bazaar: ['DataBazaar', 'databazaar.org', 'D'], arena: ['ModelArena', 'modelarena.net', 'A'], nestly: ['Nestly', 'nestly.homes', 'N'] };
 const STUDIO = { design: 'Design', run: 'Training', models: 'Models', biz: 'App', research: 'Research' };
 const OLD = { lab: () => S.run ? 'run' : 'design', tech: () => 'research', fac: () => 'power', data: () => 'bazaar', store: () => 'hub', rank: () => 'arena', inv: () => 'parts', gigs: () => 'msgs', deal: () => 'msgs', set: () => 'settings', move: () => 'nestly' };
 const VIEWS = {}; // filled in by web.js, studio.js and phone.js: name -> { t: title, v: arg => html, site, live }
 const BOX = ['rig', 'rack', 'tune', 'tank', 'fishes', 'fstore', 'cat', 'catshop', 'trick', 'catplay', 'breed', 'fshow', 'fix', 'look', 'sellpc']; // a machine's own menu, opened by walking up to it
-const PC_ONLY = ['stem', 'game', 'mypc', 'play', 'desktop', 'design', 'research', 'bazaar', 'arena', 'hub', 'gb'], LABPG = ['model', 'grow', 'talk', 'launch', 'launchlive'], BIZPG = ['bizplan', 'bizpick', 'bizapi', 'bizup', 'custs'];
-const siteOf = k => k === 'part' && UI.dev === 'pc' ? 'hub' : VIEWS[k].site || (SITES[k] ? k : null);
+const PC_ONLY = ['stem', 'game', 'mypc', 'play', 'desktop', 'design', 'research', 'bazaar', 'arena', 'hub', 'gb', 'tt'], LABPG = ['model', 'grow', 'talk', 'launch', 'launchlive'], BIZPG = ['bizplan', 'bizpick', 'bizapi', 'bizup', 'custs'];
+const siteOf = k => k === 'part' && UI.dev === 'pc' ? (p => p && ttOnly(p) ? 'tt' : 'hub')(P[String(UI.arg).split('.')[0]]) : VIEWS[k].site || (SITES[k] ? k : null);
 function openPanel(k, arg = null, dev, keep) {
   if (OLD[k]) k = OLD[k](); if (k === 'home' && UI.dev === 'pc') k = 'desktop'; if (k === 'desktop' && UI.dev === 'phone') k = 'home';
   if (BOX.includes(k) || (k === 'part' && UI.dev === 'box')) dev = 'box'; else if (UI.dev === 'box') { dev ||= UI.from; if (!dev && PC_ONLY.includes(k)) dev = 'pc'; dev ||= 'phone'; }
@@ -119,7 +119,7 @@ function chrome() {
 const studioTabs = () => `<div class="stabs">${Object.entries(STUDIO).map(([q, n]) => `<button data-a="open:${q}" aria-pressed="${q === UI.cur || (q === 'models' && LABPG.includes(UI.cur)) || (q === 'biz' && BIZPG.includes(UI.cur))}">${n}${q === 'run' && S.run ? `<b class="rpc ${S.run.ev !== null ? 'hot' : ''}">${S.run.ev !== null ? '!' : Math.round(S.run.t * 100) + '%'}</b>` : q === 'models' && S.models.some(m => !m.live) ? `<b>${S.models.filter(m => !m.live).length}</b>` : q === 'biz' && S.biz && S.biz.seen < S.biz.stage ? '<b>!</b>' : q === 'research' && TECH.some(t => !has(t.id) && t.ins <= S.ins && t.cost <= S.cash) ? '<b>!</b>' : ''}</button>`).join('')}</div>`;
 function render() {
   bump(); if (!UI.cur) return; const v = VIEWS[UI.cur], s = $('#sheet'); s.dataset.dev = UI.dev; s.dataset.app = siteOf(UI.cur) || (STUDIO[UI.cur] || LABPG.includes(UI.cur) || BIZPG.includes(UI.cur) ? 'studio' : ['stem', 'game', 'mypc', 'play'].includes(UI.cur) ? 'stem' : UI.cur); s.dataset.view = UI.cur;
-  chrome(); let H; try { H = v.v(UI.arg); } catch (e) { console.error(e); $('#sheet-body').innerHTML = `<p class="empty">This page didn’t load. That’s a bug, not you.</p><div class="pad">${btn('goback', 'Go back', 'pri')}</div>`; return; } $('#sheet-body').innerHTML = H; { const t = $('#sheet-head .tabs'), o = t && t.querySelector('[aria-pressed=true]'); if (o) t.scrollLeft = Math.max(0, o.offsetLeft - t.offsetLeft - 6); } if (v.after) v.after(UI.arg);
+  chrome(); let H; try { H = v.v(UI.arg); } catch (e) { console.error(e); $('#sheet-body').innerHTML = `<p class="empty">This page didn’t load. That’s a bug, not you.</p><div class="pad">${btn('goback', 'Go back', 'pri')}</div>`; return; } $('#sheet-body').innerHTML = H; { const t = $('#sheet-head .tabs'), o = t && t.querySelector('[aria-pressed=true]'); if (o) t.scrollLeft = Math.max(0, o.offsetLeft - t.offsetLeft - 6); } { const t = $('#sheet-body .aisles'), o = t && t.querySelector('[aria-pressed=true]'); if (o) t.scrollLeft = Math.max(0, o.offsetLeft - t.offsetLeft - 60); } if (v.after) v.after(UI.arg);
 }
 // goes in Home alerts without popping up
 function hush(msg) { S.log ||= []; S.log.unshift([S.day, msg, 'info']); S.log.length = Math.min(S.log.length, 30); }

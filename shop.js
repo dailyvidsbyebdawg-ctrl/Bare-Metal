@@ -6,9 +6,9 @@ function shipFee(p, n = 1) { if (!SHIPK[p.kind]) return 0; const each = SHIPK[p.
 const payShip = (p, n) => { const f = shipFee(p, n); S.cash -= f; S.shipDay = Math.floor(S.day); S.stat.shipped = (S.stat.shipped || 0) + f; return f; };
 // how much of the outside world is back: 0 on the first day of lockdown, 1 when it's over
 const openN = () => S.ended ? 1 : clamp(S.stat.best / 118 * .92, 0, .92);
-/* ---------- two stores: Micro Hub and Good Buys ---------- */
+/* ---------- the stores: Micro Hub, Good Buys, and Terra Tech, which only exists online ---------- */
 // Prices drift a little every few days, part by part, and each store runs a sale on something most of the week
-const STORES = { hub: { n: 'Micro Hub', lo: .96, hi: 1.07 }, gb: { n: 'Good Buys', lo: .92, hi: 1.13 } }, GBFREE = 300, BUNDLE = { n: 5, k: .95 };
+const STORES = { hub: { n: 'Micro Hub', lo: .96, hi: 1.07 }, gb: { n: 'Good Buys', lo: .92, hi: 1.13 }, tt: { n: 'Terra Tech', lo: .98, hi: 1.04 } }, STL = ['hub', 'gb', 'tt'], TTFREE = 2500, GBFREE = 300, BUNDLE = { n: 5, k: .95 };
 const PROMOS = [
   { n: { hub: 'Graphics card weekend', gb: 'Pixel Palooza' }, k: ['gpu'], off: .1 }, { n: { hub: 'Memory lane', gb: 'Forget-me-not memory event' }, k: ['ram'], off: .18 }, { n: { hub: 'Processor pick-me-up', gb: 'Big Brain Bonanza' }, k: ['cpu'], off: .12 }, { n: { hub: 'Board meeting', gb: 'Motherboard’s Day' }, k: ['board'], off: .14 },
   { n: { hub: 'Storage unit clear-out', gb: 'More Room Mega Sale' }, k: ['storage'], off: .18 }, { n: { hub: 'Keep your cool', gb: 'Chill Out Event' }, k: ['cooler', 'fan'], off: .2 }, { n: { hub: 'Power hour, for three days', gb: 'Watts Up Weekend' }, k: ['psu'], off: .16 }, { n: { hub: 'Case closed', gb: 'Big Empty Box Sale' }, k: ['case'], off: .2 },
@@ -16,31 +16,36 @@ const PROMOS = [
 ];
 const roll01 = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; h = Math.imul(h, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 // three days on, one or two days off. The two stores never line up
-const promoNow = s => memo('promo' + s, () => { const d = Math.floor(S.day) + (s === 'gb' ? 3 : 0), k = Math.floor(d / 5), at = d % 5; if (at > 2 + (roll01('len' + s + k) < .4 ? 1 : 0)) return null; let i = Math.floor(roll01('pr' + s + k) * PROMOS.length); const was = Math.floor(roll01('pr' + s + (k - 1)) * PROMOS.length); if (i === was) i = (i + 1) % PROMOS.length; const p = PROMOS[i], end = 3 + (roll01('len' + s + k) < .4 ? 1 : 0) - at; return { ...p, i, name: p.n[s], left: end }; });
+// Terra Tech: data center gear for anyone with a loading dock. Some of it you can't get anywhere else
+const ttOnly = p => ['cpu', 'board'].includes(p.kind) ? /^(SP3|SP5|LGA4677|LGA3647)$/.test(p.socket) : p.kind === 'case' ? p.shape === 'server' : p.kind === 'psu' ? p.w >= 2400 : p.kind === 'cooler' ? /^srv/.test(p.id) : p.kind === 'storage' ? /^u2-/.test(p.id) : !!p.deal;
+const ttHas = p => ttOnly(p) || p.kind === 'ram' && /RDIMM/.test(p.mem || '') || p.id === 'hdd18', ttSells = id => { const p = P[id]; return p.kind !== 'sys' && p.kind !== 'furn' && !banned(p) && dealt(p) && !!newPrice(p) && ttHas(p); };
+const ttShelf = () => memo('ttsh' + S.stat.best, () => Object.fromEntries(Object.keys(P).filter(ttSells).map(id => [id, 99])));
+// the more of the same thing you order, the less each one costs
+const TTVOL = [[8, .94], [4, .97]], ttK = n => (TTVOL.find(([q]) => n >= q) || [0, 1])[1], ttEach = (id, n) => Math.max(1, Math.round(priceAt(P[id], 'tt') * ttK(n)));
+const promoNow = s => s === 'tt' ? null : memo('promo' + s, () => { const d = Math.floor(S.day) + (s === 'gb' ? 3 : 0), k = Math.floor(d / 5), at = d % 5; if (at > 2 + (roll01('len' + s + k) < .4 ? 1 : 0)) return null; let i = Math.floor(roll01('pr' + s + k) * PROMOS.length); const was = Math.floor(roll01('pr' + s + (k - 1)) * PROMOS.length); if (i === was) i = (i + 1) % PROMOS.length; const p = PROMOS[i], end = 3 + (roll01('len' + s + k) < .4 ? 1 : 0) - at; return { ...p, i, name: p.n[s], left: end }; });
 const promoOn = (p, s) => { const o = promoNow(s); return o && (!o.k || o.k.includes(p.kind)) ? o : null; };
 // today's price of one part in one store
 function priceAt(p, s = 'hub') {
   const b = newPrice(p); if (!b || p.deal || ['furn', 'sys', 'paste'].includes(p.kind)) return b; const q = STORES[s], id = p.ref || p.id, t = Math.floor((S.day + roll01('off' + s + id) * 3) / 3), o = promoOn(p, s); return Math.max(2, Math.round(b * (q.lo + (q.hi - q.lo) * roll01(s + id + t)) * (o ? 1 - o.off : 1)));
 }
-const otherS = s => s === 'gb' ? 'hub' : 'gb', sold = (id, s) => P[id].neu && !P[id].deal && !banned(P[id]) && stockOf(id, s) > 0;
-// the cheaper of the two stores that has it today
-const bestStore = id => ['hub', 'gb'].filter(s => sold(id, s)).map(s => ({ s, c: priceAt(P[id], s) })).sort((a, b) => a.c - b.c)[0] || null;
+const otherS = s => s === 'gb' ? 'hub' : 'gb', sold = (id, s) => s === 'tt' ? ttSells(id) : P[id].neu && !ttOnly(P[id]) && !banned(P[id]) && stockOf(id, s) > 0;
+// the cheapest store that has it today
+const bestStore = id => STL.filter(s => sold(id, s)).map(s => ({ s, c: priceAt(P[id], s) })).sort((a, b) => a.c - b.c)[0] || null;
 // Good Buys delivers for free once an order is big enough
-const feeAt = (p, n, s) => s === 'gb' && priceAt(p, s) * n >= GBFREE ? 0 : shipFee(p, n);
+const feeAt = (p, n, s) => s === 'tt' ? ttEach(p.id, n) * n >= TTFREE ? 0 : shipFee(p, n) : s === 'gb' && priceAt(p, s) * n >= GBFREE ? 0 : shipFee(p, n);
 // buying with a choice: 'ship' costs a fee, 'pick' waits for you at the counter, 'now' goes straight into your hands
 function buyWay(id, n, way, s = 'hub') {
-  const p = P[id], fee = way === 'ship' ? feeAt(p, n, s) : 0; if (S.cash < priceAt(p, s) * n + fee) return 'Not enough cash.'; const had = S.orders.length, e = buyNew(id, n, s); if (e) return e; if (way === 'ship') { if (fee) payShip(p, n); } else settleWay(S.orders.slice(had), way, s); return '';
+  if (s === 'tt') way = 'ship'; const p = P[id], fee = way === 'ship' ? feeAt(p, n, s) : 0; if (S.cash < (s === 'tt' ? ttEach(id, n) : priceAt(p, s)) * n + fee) return 'Not enough cash.'; const had = S.orders.length, e = buyNew(id, n, s, s === 'tt' ? ttK(n) : 1); if (e) return e; if (way === 'ship') { if (fee) payShip(p, n); } else settleWay(S.orders.slice(had), way, s); return '';
 }
 function settleWay(L, way, s) { if (way === 'pick') for (const o of L) { o.pick = 1; o.eta = S.day + .03; if (s === 'gb') o.st = 'gb'; } if (way === 'now') { S.orders = S.orders.filter(o => !L.includes(o)); S.inv.push(...L.map(o => o.item)); S.done.collect = 1; } }
 // a whole shopping list in one go. L: [[id, how many]]
-// Micro Hub's enterprise desk sells the dealers' cards one by one, at full price, once your score is good enough
-const deskSells = (id, s) => s === 'hub' && !!P[id].deal && P[id].kind !== 'sys' && dealt(P[id]), forSale = (id, s) => sold(id, s) || deskSells(id, s), leftAt = (id, s) => deskSells(id, s) ? 99 : stockOf(id, s);
 function cartOf(L, s) {
-  const I1 = L.filter(([id, n]) => forSale(id, s) && n > 0).map(([id, n]) => ({ id, n: Math.min(n, leftAt(id, s)), c: priceAt(P[id], s) })), cnt = I1.reduce((a, x) => a + x.n, 0), nb = I1.reduce((a, x) => a + (P[x.id].deal ? 0 : x.n), 0), k = s === 'hub' && nb >= BUNDLE.n ? BUNDLE.k : 1; for (const x of I1) x.k = P[x.id].deal ? 1 : k; const sub = I1.reduce((a, x) => a + Math.max(1, Math.round(x.c * x.k)) * x.n, 0); let ship = 0; if (!(s === 'gb' && sub >= GBFREE)) I1.forEach((x, i) => { const f = shipFee(P[x.id], x.n); ship += i ? Math.max(1, Math.round(f * .5)) : f; }); return { L: I1, cnt, nb, k, full: I1.reduce((a, x) => a + x.c * x.n, 0), sub, ship: Math.round(ship) };
+  const I1 = L.filter(([id, n]) => sold(id, s) && n > 0).map(([id, n]) => ({ id, n: Math.min(n, stockOf(id, s)), c: priceAt(P[id], s) })), cnt = I1.reduce((a, x) => a + x.n, 0), k = s === 'hub' && cnt >= BUNDLE.n ? BUNDLE.k : 1; for (const x of I1) x.k = s === 'tt' ? ttK(x.n) : k;
+  const sub = I1.reduce((a, x) => a + Math.max(1, Math.round(x.c * x.k)) * x.n, 0); let ship = 0; if (!(s === 'gb' && sub >= GBFREE) && !(s === 'tt' && sub >= TTFREE)) I1.forEach((x, i) => { const f = shipFee(P[x.id], x.n); ship += i ? Math.max(1, Math.round(f * .5)) : f; }); const full = I1.reduce((a, x) => a + x.c * x.n, 0); return { L: I1, cnt, k, full, sub, off: full - sub, ship: Math.round(ship) };
 }
 function buyCart(L, s, way) {
-  const c = cartOf(L, s), tot = c.sub + (way === 'ship' ? c.ship : 0); if (!c.cnt) return 'None of that is on the shelf today.'; if (S.cash < tot) return 'Not enough cash.'; const had = S.orders.length; for (const x of c.L) { const e = buyNew(x.id, x.n, s, x.k); if (e) return e; }
-  if (way === 'ship') { S.cash -= c.ship; S.shipDay = Math.floor(S.day); S.stat.shipped = (S.stat.shipped || 0) + c.ship; } else settleWay(S.orders.slice(had), way, s); if (c.k < 1) S.stat.saved = (S.stat.saved || 0) + c.full - c.sub; return '';
+  const c = cartOf(L, s), tot = c.sub + (way === 'ship' || s === 'tt' ? c.ship : 0); if (!c.cnt) return s === 'tt' ? 'They don’t carry any of that.' : 'None of that is on the shelf today.'; if (S.cash < tot) return 'Not enough cash.'; const had = S.orders.length; for (const x of c.L) { const e = buyNew(x.id, x.n, s, x.k); if (e) return e; }
+  if (s === 'tt') way = 'ship'; if (way === 'ship') { S.cash -= c.ship; S.shipDay = Math.floor(S.day); S.stat.shipped = (S.stat.shipped || 0) + c.ship; } else settleWay(S.orders.slice(had), way, s); if (c.off > 0) S.stat.saved = (S.stat.saved || 0) + c.off; return '';
 }
 const atS = (o, s) => !s || (o.st || 'hub') === s, waiting = s => S.orders.filter(o => o.pick && o.ready && atS(o, s)), hubOrders = s => S.orders.filter(o => o.pick && atS(o, s));
 function collectHub(s) { const got = waiting(s); S.orders = S.orders.filter(o => !got.includes(o)); S.inv.push(...got.map(o => o.item)); if (got.length) { S.done.collect = 1; S.stat.pickups = (S.stat.pickups || 0) + got.length; } return got; }
@@ -50,7 +55,7 @@ const GDEALT = [['Floor model', 'It was on display. People touched it. People lo
 const dealWord = (x, s) => (s === 'gb' ? GDEALT : DEALT)[x.t] || DEALT[0];
 function rollDeals(s = 'hub') {
   const gb = s === 'gb';
-  const cap = clamp(Math.max(S.cash * 1.6, S.stat.best * 14), 260, 9000), all = Object.values(P).filter(p => p.neu && !p.deal && p.kind !== 'paste' && SHIPK[p.kind] && !banned(p) && p.neu <= cap && !p.ref && (!gb || homePart(p))), L = [], use = new Set();
+  const cap = clamp(Math.max(S.cash * 1.6, S.stat.best * 14), 260, 9000), all = Object.values(P).filter(p => p.neu && !ttOnly(p) && p.kind !== 'paste' && SHIPK[p.kind] && !banned(p) && p.neu <= cap && !p.ref && (!gb || homePart(p))), L = [], use = new Set();
   const w = p => (p.kind === 'gpu' ? 2.4 : 1) * Math.max(.05, rareW(p)) * (p.neu > cap * .12 ? 1.5 : 1); for (let i = 0; i < 4; i++) { const c = all.filter(p => !use.has(p.kind) || (p.kind === 'gpu' && i === 3)).map(p => [p, Math.pow(Math.random(), 1 / w(p))]).sort((a, b) => b[1] - a[1])[0]; if (!c) break; const p = c[0]; use.add(p.kind); const v = p.kind === 'gpu' && typeof pickVar === 'function' ? P[pickVar(p.id)] : p; if (twist('scrap') && p.kind === 'gpu') continue; L.push({ id: v.id, price: Math.max(3, Math.round(priceAt(v, s) * (gb ? rnd(.56, .88) : rnd(.62, .84)))), was: priceAt(v, s), t: Math.floor(Math.random() * (gb ? GDEALT : DEALT).length), u: uid() }); }
   S[gb ? 'gdeals' : 'deals'] = { d: Math.floor(S.day), L };
 }
