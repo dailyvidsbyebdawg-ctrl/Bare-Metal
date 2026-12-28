@@ -112,7 +112,7 @@ const lotto = (x, k) => { let h = Math.imul((x.uid | 0) * 7 + k * 101 + 13, 2654
 const tuneOf = m => { const oc = (m.oc || 0) / 100, uv = (m.uv || 0) / 100, mem = (m.mem || 0) / 100, want = (1 + oc) * (1 - uv) ** 2, p = Math.min(m.limit, want), core = (1 + oc) * (p < want ? Math.pow(p / want, .42) : 1); return { p, core, s: core * (1 + mem * .2), srv: Math.sqrt(core * (1 + mem)) * Math.sqrt(core) }; };
 // x.paste = how worn the card was when it got new paste, x.pq = how well that went. Heat from old paste builds up again slowly.
 const pasteWear = x => x.paste === undefined ? x.wear : Math.min(x.wear, Math.max(0, x.wear - x.paste) * 1.5 + x.wear * (1 - x.pq) * .5);
-const dustRate = m => (m.neat > S.day ? .25 : 1) * (typeof bookOn === 'function' && bookOn('dust') ? .5 : 1);
+const dustRate = m => (m.neat > S.day ? .25 : 1) * (typeof bookOn === 'function' && bookOn('dust') ? .5 : 1) * (typeof wallFans === 'function' ? 1 + .12 * wallFans('airvent').length : 1); // outside air brings dust in with it
 const headroom = (m, T) => m.sys ? { core: 99, mem: 99 } : m.parts.gpu.reduce((a, x) => ({ core: Math.min(a.core, 4 + (P[x.id].hr || 0) + 11 * lotto(x, 1) - 4 * x.wear - (m.uv || 0) * .9 - Math.max(0, T - 70) * .15), mem: Math.min(a.mem, 6 + 16 * lotto(x, 2) - 3 * x.wear) }), { core: 99, mem: 99 });
 const unstable = (m, T) => { const h = headroom(m, T); return { core: Math.max(0, (m.oc || 0) - h.core), mem: Math.max(0, (m.mem || 0) - h.mem) }; };
 const chipGrade = x => { const l = lotto(x, 1); return l > .9 ? 'S' : l > .68 ? 'A' : l > .36 ? 'B' : l > .12 ? 'C' : 'D'; };
@@ -541,15 +541,16 @@ function flows() {
     for (const m of S.machines) if (running(m) && m.jobs.rent) o.rent += machineSpeed(m).r * .9 * jobEff(m, 'rent') * (S.crew && hasPerk('tidy') ? 1.05 : 1);
   }
   const kw = S.machines.reduce((a, m) => a + (running(m) ? wattsOf(m) / 1000 : 0), 0);
-  o.heat = kw + place().house * .5 ;
-  const need = coolNeed(o.heat), ac = acMax();
+  o.heat = kw + place().house * .5 + (typeof floorKw === 'function' ? floorKw() : 0);
+  const air = typeof airOut === 'function' ? airOut() : { ac: acMax(), out: 0, cond: 0 }; o.vent = Math.min(air.out, o.heat); o.cond = condNow() + air.cond;
+  const need = coolNeed(o.heat - o.vent, o.cond), ac = air.ac; o.acMax = ac; o.cold = dark() ? 0 : Math.min(ac, need);
   let draw = !dark() && place().draw0 ? place().draw0 * clamp(need / ac, .05, 1) : 0; if (!dark()) for (const c of coolers()) draw += c.ac ? c.draw * (ac ? clamp(need / ac, .05, 1) : 0) : c.draw;
   o.load = dark() ? 0 : kw + draw + place().house + (typeof fanKw === 'function' ? fanKw() : 0); o.kw = kw; o.ac = draw;
   o.bill = o.load * 24 * kwhNow() * (typeof bookOn === 'function' && bookOn('bill') ? .94 : 1);
   o.net = o.serve + o.rent - o.bill - o.lease - o.staff;
   return o;
 }
-const coolNeed = heat => Math.max(0, heat - condNow() * Math.max(0, 22 - S.out) / 1000);
+const coolNeed = (heat, c = condNow()) => Math.max(0, heat - c * Math.max(0, 22 - S.out) / 1000);
 const staffCost = () => place().staff;
 
 /* ---------- time ---------- */
@@ -560,8 +561,7 @@ function tick(dt) {
   const f = flows(); S.cash += f.net * dt; S.today += f.net * dt; S.stat.earned += Math.max(0, f.serve + f.rent) * dt;
   for (const m of liveModels()) m.earned = (m.earned || 0) + serveInfo(m).inc * dt; bizTick(dt);
   // heat
-  const ac = dark() ? 0 : Math.min(acMax(), coolNeed(f.heat));
-  const eq = Math.max(19, S.out + (f.heat - ac) * 1000 / condNow());
+  const eq = Math.max(19, S.out + (f.heat - f.vent - f.cold) * 1000 / f.cond);
   S.room += (Math.min(typeof bookOn === 'function' && bookOn('heat') ? 18 + (eq - 18) * .93 : eq, 75) - S.room) * (1 - Math.exp(-dt / .045));
   // breaker
   if (!S.tripped && f.load > supplyKw()) { S.overT += dt; if (S.overT > .025) trip(`Breaker tripped: ${f.load.toFixed(1)} kW on a ${supplyKw()} kW supply.`); } else S.overT = Math.max(0, S.overT - dt);
