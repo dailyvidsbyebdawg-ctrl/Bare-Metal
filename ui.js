@@ -112,7 +112,7 @@ function chrome() {
     const on = site ? 'web' : st ? 'studio' : k === 'desktop' ? '' : stem ? 'stem' : 'rigs';
     foot.innerHTML = [['open:desktop', 'Desktop', '', 'desk'], ['browse', 'Browser', 'web', 'globe'], ['open:lab', 'AI Studio', 'studio', 'lab'], ['open:rigs', 'Rig Manager', 'rigs', 'rigs'], ['open:stem', 'Stem', 'stem', 'game']].map(([a, n, w, i]) => `<button data-a="${a}" aria-label="${n}" class="${on === w ? 'on' : ''}">${I[i]}</button>`).join('') + meta;
   } else {
-    head.innerHTML = `<div class="h1 ph">${out}<h2>${k === 'home' ? '' : site === 'ubay' ? '' : st && k !== 'biz' && !BIZPG.includes(k) ? 'Training' : typeof t === 'function' ? t(UI.arg) : t}</h2>${meta}${sp}</div>`;
+    const tb = phTabs(k); head.innerHTML = `<div class="h1 ph${tb ? ' phtb' : ''}">${out}${k === 'home' ? `<button class="bk" data-a="open:settings" aria-label="Settings">${I.set}</button>` : ''}<h2>${k === 'home' ? '' : tb ? PHG[phOf(k)][0] : site === 'ubay' ? '' : st && k !== 'biz' && !BIZPG.includes(k) ? 'Training' : typeof t === 'function' ? t(UI.arg) : t}</h2>${meta}${sp}${tb}</div>`;
     foot.innerHTML = `<button data-a="open:home" aria-label="Home"><i></i></button>`;
   }
 }

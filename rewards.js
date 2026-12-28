@@ -25,7 +25,7 @@ let rewT = 0;
 function rewStep(dt) {
   rewT += dt; if (rewT < 1.6) return; rewT = 0; S.own ||= {}; for (const x of S.inv) if (P[x.id].kind === 'gpu') S.own[x.id] = 1; for (const m of S.machines) if (m.parts) for (const x of m.parts.gpu) S.own[x.id] = 1; if (S.bench) for (const x of S.bench.gpu || []) S.own[x.id] = 1;
   S.md ||= {}; const fresh = !S.mdOk, got = []; for (const k in MEDALS) if (!S.md[k]) { let ok = 0; try { ok = MEDALS[k][3](); } catch (e) {} if (ok) { S.md[k] = Math.max(1, S.day); got.push(k); } } S.mdOk = 1; if (!got.length) return;
-  if (fresh && got.length > 2) toast('good', `You already earned ${got.length} medals. They’re under Awards on your phone.`, 'open:awards'); else for (const k of got.slice(0, 2)) { toast('good', `Medal: ${MEDALS[k][1]}`, 'open:awards'); snd('win'); }
+  if (fresh && got.length > 2) toast('good', `You already earned ${got.length} medals. They’re on your phone, under Home.`, 'open:awards'); else for (const k of got.slice(0, 2)) { toast('good', `Medal: ${MEDALS[k][1]}`, 'open:awards'); snd('win'); }
   const n = Object.keys(S.md).length; S.prz ||= 0; while (S.prz < PRIZES.length && n >= PRIZES[S.prz][0]) { W3.giveDeco(PRIZES[S.prz][1]); toast('good', `${PRIZES[S.prz][0]} medals! A present is in your boxes: ${PRIZES[S.prz][2].toLowerCase()}.`, 'decorate'); S.prz++; }
 }
 VIEWS.awards = { t: 'Awards', v: () => {

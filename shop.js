@@ -33,11 +33,13 @@ function buyWay(id, n, way, s = 'hub') {
 }
 function settleWay(L, way, s) { if (way === 'pick') for (const o of L) { o.pick = 1; o.eta = S.day + .03; if (s === 'gb') o.st = 'gb'; } if (way === 'now') { S.orders = S.orders.filter(o => !L.includes(o)); S.inv.push(...L.map(o => o.item)); S.done.collect = 1; } }
 // a whole shopping list in one go. L: [[id, how many]]
+// Micro Hub's enterprise desk sells the dealers' cards one by one, at full price, once your score is good enough
+const deskSells = (id, s) => s === 'hub' && !!P[id].deal && P[id].kind !== 'sys' && dealt(P[id]), forSale = (id, s) => sold(id, s) || deskSells(id, s), leftAt = (id, s) => deskSells(id, s) ? 99 : stockOf(id, s);
 function cartOf(L, s) {
-  const I1 = L.filter(([id, n]) => sold(id, s) && n > 0).map(([id, n]) => ({ id, n: Math.min(n, stockOf(id, s)), c: priceAt(P[id], s) })), cnt = I1.reduce((a, x) => a + x.n, 0), k = s === 'hub' && cnt >= BUNDLE.n ? BUNDLE.k : 1, sub = I1.reduce((a, x) => a + Math.max(1, Math.round(x.c * k)) * x.n, 0); let ship = 0; if (!(s === 'gb' && sub >= GBFREE)) I1.forEach((x, i) => { const f = shipFee(P[x.id], x.n); ship += i ? Math.max(1, Math.round(f * .5)) : f; }); return { L: I1, cnt, k, full: I1.reduce((a, x) => a + x.c * x.n, 0), sub, ship: Math.round(ship) };
+  const I1 = L.filter(([id, n]) => forSale(id, s) && n > 0).map(([id, n]) => ({ id, n: Math.min(n, leftAt(id, s)), c: priceAt(P[id], s) })), cnt = I1.reduce((a, x) => a + x.n, 0), nb = I1.reduce((a, x) => a + (P[x.id].deal ? 0 : x.n), 0), k = s === 'hub' && nb >= BUNDLE.n ? BUNDLE.k : 1; for (const x of I1) x.k = P[x.id].deal ? 1 : k; const sub = I1.reduce((a, x) => a + Math.max(1, Math.round(x.c * x.k)) * x.n, 0); let ship = 0; if (!(s === 'gb' && sub >= GBFREE)) I1.forEach((x, i) => { const f = shipFee(P[x.id], x.n); ship += i ? Math.max(1, Math.round(f * .5)) : f; }); return { L: I1, cnt, nb, k, full: I1.reduce((a, x) => a + x.c * x.n, 0), sub, ship: Math.round(ship) };
 }
 function buyCart(L, s, way) {
-  const c = cartOf(L, s), tot = c.sub + (way === 'ship' ? c.ship : 0); if (!c.cnt) return 'None of that is on the shelf today.'; if (S.cash < tot) return 'Not enough cash.'; const had = S.orders.length; for (const x of c.L) { const e = buyNew(x.id, x.n, s, c.k); if (e) return e; }
+  const c = cartOf(L, s), tot = c.sub + (way === 'ship' ? c.ship : 0); if (!c.cnt) return 'None of that is on the shelf today.'; if (S.cash < tot) return 'Not enough cash.'; const had = S.orders.length; for (const x of c.L) { const e = buyNew(x.id, x.n, s, x.k); if (e) return e; }
   if (way === 'ship') { S.cash -= c.ship; S.shipDay = Math.floor(S.day); S.stat.shipped = (S.stat.shipped || 0) + c.ship; } else settleWay(S.orders.slice(had), way, s); if (c.k < 1) S.stat.saved = (S.stat.saved || 0) + c.full - c.sub; return '';
 }
 const atS = (o, s) => !s || (o.st || 'hub') === s, waiting = s => S.orders.filter(o => o.pick && o.ready && atS(o, s)), hubOrders = s => S.orders.filter(o => o.pick && atS(o, s));

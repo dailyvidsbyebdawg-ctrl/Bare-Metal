@@ -6,7 +6,7 @@ const fold = (k, title, sub, body, d = 0) => { const on = foldOn(k, d); return `
 const newbie = () => S.day < 10 && S.place < 1 && !S.loop;
 const APPAT = { biz: () => S.done.deploy, run: () => S.run || S.stat.runs, power: () => S.machines.length > 1 || S.tripped || S.room > 29 || S.bench && S.bench.case, parts: () => S.inv.some(x => P[x.id].kind !== 'paste') || S.orders.length || S.machines.length > 1, pets: () => S.cat || S.tanks.length || S.catAsk || S.fishAsk, '!decorate': () => S.stat.runs, album: () => S.stat.runs, awards: () => S.stat.runs, crew: () => S.place > 1 || (S.crew && S.crew.L.length), town: () => S.outSeen };
 function appOn(k) { if (k === 'aqua') return !!(S.aqua && (S.aqua.own || aqPool('buy') > 0)) || !!S.aqAd; const A = (S.apps ||= {}); if (A[k]) return true; const f = APPAT[k]; if (f && newbie() && !f()) return false; if (k === 'crew' && S.place < 2 && !f()) return false; A[k] = f && newbie() ? 1 : 2; return true; }
-const appNew = k => S.apps && S.apps[k] === 1, appSeen = k => { if (S.apps && S.apps[k] === 1) S.apps[k] = 2; };
+const appNew = k => S.apps && S.apps[k] === 1, appSeen = k => { for (const q of k === 'pets' ? ['pets', '!decorate', 'album', 'awards'] : [k]) if (S.apps && S.apps[q] === 1) S.apps[q] = 2; };
 // strangers, animals and rivals wait until the first model is done
 const settled = d => !newbie() || (S.stat.runs > 0 && S.day > d);
 /* ---------- the goal: tap it to go there, or follow the marker ---------- */
