@@ -522,7 +522,7 @@
   W3.auto = null; function autoStep(dt) {
     const A = W3.auto; if (A.yaw !== undefined) { const d = Math.atan2(Math.sin(A.yaw - yaw), Math.cos(A.yaw - yaw)); yaw += d * Math.min(1, dt * (A.ys || 5)); } if (A.wait > 0) { A.wait -= dt; return 0; }
     while (A.p.length && typeof A.p[0] === 'function') A.p.shift()(); if (W3.auto !== A) return 0; const to = A.p[0]; if (!to) { W3.auto = null; if (A.cb) A.cb(); return 0; }
-    const dx = to[0] - pos.x, dz = to[1] - pos.z, d = Math.hypot(dx, dz), v = Math.min(d, (A.v || 2.1) * dt); if (d < .04) { A.p.shift(); return .6; } pos.x += dx / d * v; pos.z += dz / d * v; let da = Math.atan2(dx, dz) - face; da = Math.atan2(Math.sin(da), Math.cos(da)); face += da * Math.min(1, dt * 12); stepT += dt * (A.v || 2.1) * 3.4; return .8;
+    const dx = to[0] - pos.x, dz = to[1] - pos.z, d = Math.hypot(dx, dz), v = Math.min(d, (A.v || 2.1) * dt); if (A.free && Math.hypot(W3.input.x, W3.input.y) > .25 && !hit(pos.x, pos.z)) { W3.auto = null; if (A.cb) A.cb(); return 0; } /* once you're through a door, the stick is yours again */ if (d < .04) { A.p.shift(); return .6; } pos.x += dx / d * v; pos.z += dz / d * v; let da = Math.atan2(dx, dz) - face; da = Math.atan2(Math.sin(da), Math.cos(da)); face += da * Math.min(1, dt * 12); stepT += dt * (A.v || 2.1) * 3.4; return .8;
   }
   let shN = 0, shZ = ''; // shadows move at half the rate of everything else; nobody can tell, and it's a quarter less work
   W3.setFace = f => { face = f; }; W3.gait = () => gait;
@@ -530,7 +530,7 @@
   let stepN = 0, gait = 0, lean = 0; const vel = { x: 0, z: 0 }, surf = () => { if (W3.OUT.on) return W3.OUT.surf(pos.x, pos.z); if (W3.rugAt && W3.rugAt(pos.x, pos.z)) return 'rug'; const f = W3.floorKind ? W3.floorKind() : ''; return f || (place().style === 0 ? 'wood' : place().style > 2 ? 'tile' : 'hard'); };
   // your front door. Anyone who needs it open says so, and it closes by itself
   let hDoor = null; W3.doorOpen = (s = 1) => { if (hDoor) { if (hDoor.h <= 0 && hDoor.a < .1 && !W3.OUT.on && W3.onDoor) W3.onDoor(1); hDoor.h = Math.max(hDoor.h, s); } }; W3.doorBusy = () => hDoor ? hDoor.a : 0;
-  function doorStep(dt) { const d = hDoor; if (!d) return; d.h -= dt; const t = d.h > 0 ? 1 : 0, was = d.a; d.a += clamp(t - d.a, -dt * 2.3, dt * 3.4); if (was > .02 && d.a <= .02 && W3.onDoor && !W3.OUT.on) W3.onDoor(0); const e = d.a * d.a * (3 - 2 * d.a); if (d.roll) { d.pv.position.y = d.roll * .86 * e; d.pv.scale.y = 1 - .86 * e; } else d.pv.rotation.y = -e * 1.75; W3.doorwayOpen(d.pt, d.a, W3.dayV ?? 1); W3.early(player); }
+  function doorStep(dt) { const d = hDoor; if (!d) return; d.h -= dt; const t = d.h > 0 ? 1 : 0, was = d.a; d.a += clamp(t - d.a, -dt * 2.6, dt * 6); if (was > .02 && d.a <= .02 && W3.onDoor && !W3.OUT.on) W3.onDoor(0); const e = d.a * d.a * (3 - 2 * d.a); if (d.roll) { d.pv.position.y = d.roll * .86 * e; d.pv.scale.y = 1 - .86 * e; } else d.pv.rotation.y = -e * 1.75; W3.doorwayOpen(d.pt, d.a, W3.dayV ?? 1); W3.early(player); }
   function hit(x, z) { if (W3.OUT.on) return W3.OUT.hit(x, z); const r = .24, L = place(); if (Math.abs(x) > L.w / 2 - r || Math.abs(z) > L.d / 2 - r) return true; return colliders.some(c => x > c[0] - r && x < c[2] + r && z > c[1] - r && z < c[3] + r); }
   W3.update = dt => {
     const am = W3.auto ? autoStep(dt) : 0, I = W3.auto || am ? { x: 0, y: 0 } : W3.input, m = am || Math.min(1, Math.hypot(I.x, I.y)), sp = (W3.OUT.on ? 4.6 * (S.fx.roll > S.day ? 1.25 : 1) : roomy() ? 4.4 : 2.9) * m, st = place().style;

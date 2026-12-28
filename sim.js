@@ -342,15 +342,20 @@ function refreshListings() {
   S.listings.sort(() => Math.random() - .5);
 }
 // What the store has on its shelves today. Everyday parts are usually there; anything hot sells out within hours.
-function refreshStock(truck) {
-  S.stock = {}; const dry = S.fx.scarce > S.day ? .45 : 1, biz = [1, 1, 2, 4, 6][S.place] || 12;
-  const add = (p, hot) => { const id = p.kind === 'gpu' ? pickVar(p.id) : p.id; S.stock[id] = (S.stock[id] || 0) + Math.ceil((hot ? rnd(.3, 2) : rnd(2, 6)) * biz * (truck ? 2 : 1)); };
-  const all = Object.values(P).filter(p => p.neu && !p.deal && !['furn', 'sys', 'paste'].includes(p.kind));
-  for (const p of all) { if (banned(p) || (twist('scrap') && p.kind === 'gpu')) continue; const w = Math.min(1, rareW(p) * 3), hot = w < .75 && !twist('shelf'); if (Math.random() < (twist('shelf') ? .35 + .65 * w : truck ? .55 + .45 * w : (.08 + .84 * w) * dry)) { add(p, hot); if (p.kind === 'gpu' && Math.random() < .5) add(p, hot); } }
+function refreshStock(truck) { S.stock = rollShelf(truck, 0); if (!truck) S.gstock = rollShelf(0, 1); }
+// gb: Good Buys. It only carries what fits in a normal PC, and never anything fancy
+function rollShelf(truck, gb) {
+  const O = {}, dry = S.fx.scarce > S.day ? .45 : 1, biz = [1, 1, 2, 4, 6][S.place] || 12;
+  const add = (p, hot) => { const id = p.kind === 'gpu' ? pickVar(p.id) : p.id; O[id] = (O[id] || 0) + Math.ceil((hot ? rnd(.3, 2) : rnd(2, 6)) * biz * (truck ? 2 : 1)); };
+  const all = Object.values(P).filter(p => p.neu && !p.deal && !['furn', 'sys', 'paste'].includes(p.kind) && (!gb || homePart(p)));
+  for (const p of all) { if (banned(p) || (twist('scrap') && p.kind === 'gpu')) continue; const w = Math.min(1, rareW(p) * 3), hot = w < .75 && !twist('shelf'); if (Math.random() < (twist('shelf') ? .35 + .65 * w : truck ? .55 + .45 * w : (gb ? .1 + .72 * w : .08 + .84 * w) * dry)) { add(p, hot); if (p.kind === 'gpu' && Math.random() < .5) add(p, hot); } }
   // the cheapest new part of each kind never runs dry
-  for (const k of Object.keys(KINDS)) { if (k === 'gpu' && twist('scrap')) continue; const p = all.filter(p => p.kind === k && !banned(p)).sort((a, b) => a.neu - b.neu)[0]; if (p && !Object.keys(S.stock).some(id => P[id].kind === k)) add(p); }
+  for (const k of Object.keys(KINDS)) { if (k === 'gpu' && twist('scrap')) continue; const p = all.filter(p => p.kind === k && !banned(p)).sort((a, b) => a.neu - b.neu)[0]; if (p && !Object.keys(O).some(id => P[id].kind === k)) add(p); }
+  return O;
 }
-const stockOf = id => P[id].kind === 'paste' ? P[id].neu ? 99 : 0 : S.stock && !Array.isArray(S.stock) ? S.stock[id] || 0 : 0;
+const homePart = p => p.neu < 4000 && !(p.socket && SERVER_SOCKETS.includes(p.socket)) && p.cls !== 'server' && !/RDIMM/.test(p.mem || '') && p.shape !== 'server' && !p.passive && !(p.kind === 'psu' && p.w > 1700);
+const shelfOf = s => s === 'gb' ? S.gstock ||= rollShelf(0, 1) : S.stock;
+const stockOf = (id, s) => { if (P[id].kind === 'paste') return P[id].neu && (s !== 'gb' || P[id].neu < 16) ? 99 : 0; const L = shelfOf(s); return L && !Array.isArray(L) ? L[id] || 0 : 0; };
 const clock = d => { const m = Math.floor(d % 1 * 1440); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60 / 10) * 10).padStart(2, '0')}`; };
 const news = t => { (S.news ||= []).unshift([S.day, t]); S.news.length = Math.min(12, S.news.length); };
 function makeListing(p, pump) {
@@ -383,7 +388,7 @@ function offer(L, frac) {
   return ok;
 }
 const newPrice = p => twist('shelf') && p.neu && p.kind !== 'furn' && !p.deal ? Math.round(p.neu * .75) : p.neu || (p.deal ? Math.round(p.used * 1.12 / 50) * 50 : 0);
-function buyNew(id, n = 1) { const p = { neu: newPrice(P[id]) }; if (banned(P[id])) return 'Sold out everywhere, along with every other NVIDIA card. Get a model to 60 first.'; if (!dealt(P[id])) return `The dealer wants to see a model score of ${P[id].deal} first.`; if (!P[id].deal && stockOf(id) < n) return stockOf(id) ? `Only ${stockOf(id)} left. Someone just grabbed the others.` : 'Sold out. The store restocks every morning.'; if (S.cash < p.neu * n) return 'Not enough cash.'; if (!P[id].deal && P[id].kind !== 'paste') S.stock[id] -= n; for (let i = 0; i < n; i++) order({ uid: uid(), id, wear: 0, paid: p.neu, warranty: S.day + 40 }, p.neu, .08); S.done.order = 1; return ''; }
+function buyNew(id, n = 1, s = 'hub', k = 1) { const p = { neu: Math.max(1, Math.round((typeof priceAt === 'function' ? priceAt(P[id], s) : newPrice(P[id])) * k)) }; if (banned(P[id])) return 'Sold out everywhere, along with every other NVIDIA card. Get a model to 60 first.'; if (!dealt(P[id])) return `The dealer wants to see a model score of ${P[id].deal} first.`; if (!P[id].deal && stockOf(id, s) < n) return stockOf(id, s) ? `Only ${stockOf(id, s)} left. Someone just grabbed the others.` : 'Sold out. The store restocks every morning.'; if (S.cash < p.neu * n) return 'Not enough cash.'; if (!P[id].deal && P[id].kind !== 'paste') shelfOf(s)[id] -= n; for (let i = 0; i < n; i++) order({ uid: uid(), id, wear: 0, paid: p.neu, warranty: S.day + 40 }, p.neu, .08); S.done.order = 1; return ''; }
 const sellPrice = it => P[it.id].kind === 'paste' ? Math.max(1, Math.round(P[it.id].used * tubeLeft(it) / P[it.id].g)) : it.dead ? Math.round(P[it.id].used * .06) : Math.round(P[it.id].used * (it.dent ? .55 : 1) * (twist('shelf') ? .54 : twist('scrap') ? .63 : .72) * (1 - it.wear * .5) * (typeof bookOn === 'function' && bookOn('sell') ? 1.06 : 1));
 /* ---------- selling a whole PC ---------- */
 // what it brings: apart = every piece sold on its own, now = a reseller takes it today, fair and high = asking prices on uBay

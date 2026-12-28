@@ -79,12 +79,12 @@ const fitTag = p => { const t = p.kind === 'sys' ? '' : matchTag(p); return !t ?
 
 /* ---------- router ---------- */
 // web = opens in the computer's browser, studio = the AI Studio program, rigs = Rig Manager; everything else is a phone app
-const SITES = { ubay: ['uBay', 'ubay.com', 'U'], blist: ['Build List', 'buildlist.io', 'B'], hub: ['Micro Hub', 'microhub.com', 'M'], bazaar: ['DataBazaar', 'databazaar.org', 'D'], arena: ['ModelArena', 'modelarena.net', 'A'], nestly: ['Nestly', 'nestly.homes', 'N'] };
+const SITES = { ubay: ['uBay', 'ubay.com', 'U'], blist: ['Build List', 'buildlist.io', 'B'], hub: ['Micro Hub', 'microhub.com', 'M'], gb: ['Good Buys', 'goodbuys.com', 'G'], bazaar: ['DataBazaar', 'databazaar.org', 'D'], arena: ['ModelArena', 'modelarena.net', 'A'], nestly: ['Nestly', 'nestly.homes', 'N'] };
 const STUDIO = { design: 'Design', run: 'Training', models: 'Models', biz: 'App', research: 'Research' };
 const OLD = { lab: () => S.run ? 'run' : 'design', tech: () => 'research', fac: () => 'power', data: () => 'bazaar', store: () => 'hub', rank: () => 'arena', inv: () => 'parts', gigs: () => 'msgs', deal: () => 'msgs', set: () => 'settings', move: () => 'nestly' };
 const VIEWS = {}; // filled in by web.js, studio.js and phone.js: name -> { t: title, v: arg => html, site, live }
 const BOX = ['rig', 'rack', 'tune', 'tank', 'fishes', 'fstore', 'cat', 'catshop', 'trick', 'catplay', 'breed', 'fshow', 'fix', 'look', 'sellpc']; // a machine's own menu, opened by walking up to it
-const PC_ONLY = ['stem', 'game', 'mypc', 'play', 'desktop', 'design', 'research', 'bazaar', 'arena', 'hub'], LABPG = ['model', 'grow', 'talk', 'launch', 'launchlive'], BIZPG = ['bizplan', 'bizpick', 'bizapi', 'bizup', 'custs'];
+const PC_ONLY = ['stem', 'game', 'mypc', 'play', 'desktop', 'design', 'research', 'bazaar', 'arena', 'hub', 'gb'], LABPG = ['model', 'grow', 'talk', 'launch', 'launchlive'], BIZPG = ['bizplan', 'bizpick', 'bizapi', 'bizup', 'custs'];
 const siteOf = k => k === 'part' && UI.dev === 'pc' ? 'hub' : VIEWS[k].site || (SITES[k] ? k : null);
 function openPanel(k, arg = null, dev, keep) {
   if (OLD[k]) k = OLD[k](); if (k === 'home' && UI.dev === 'pc') k = 'desktop'; if (k === 'desktop' && UI.dev === 'phone') k = 'home';
