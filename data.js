@@ -90,6 +90,10 @@ add('psu', ['id', 'name', 'w', 'eff', 'rate', 'mod', 'plugs', 'used', 'neu', 'ti
   ['psu3200', 'Supermicro PWS-1K62A, set of two', 3200, .95, '80 Plus Titanium', 'Hot swap', 'Backplane', 520, 840, 5],
   ['psu6400', 'Supermicro PWS-1K62A, set of four', 6400, .96, '80 Plus Titanium', 'Hot swap', 'Backplane', 1000, 1750, 5],
 ]);
+// SATA ports and server drive (U.2) links on each board, from the makers' own spec pages. nv = how many NVMe drives fit, sata = how many SATA drives
+{ const SATA = { h110m: 4, b250: 6, a320m: 4, b350: 4, b450: 6, x99: 8, h310m: 4, b365m: 6, z390: 6, b460m: 4, z490: 6, b550m: 4, b550: 6, x570: 6, b660m: 4, b760m: 4, x299: 8, x399: 8, z790: 8, z790p: 6, b650: 6, x11spa: 8, romed8: 10, x670e: 4, x870e: 4, z890: 4, trx40: 8, wrx80: 8, h12dsg: 2, trx50: 8, 'sp5-8g': 2, 'xe-8g': 8 }, U2 = { romed8: 2, h12dsg: 4, 'sp5-8g': 4 }; P.h12dsg.m2 = 0; P['sp5-8g'].m2 = 1; P.b460m.mtm = 2933; P['sp5-8g'].mtm = 6000; // mtm = the board's own memory speed limit, when it's lower than the CPU's
+  for (const id in SATA) Object.assign(P[id], { sata: SATA[id], u2: U2[id] || 0, nv: Math.max(1, P[id].m2 + (U2[id] || 0)) }); // even a board with no M.2 slot takes one NVMe drive on a cheap adapter card
+}
 add('storage', ['id', 'name', 'gb', 'bus', 'rd', 'wr', 'nand', 'tbw', 'col', 'used', 'neu', 'tier'], [
   ['hdd500', 'WD Blue 500 GB hard drive', 500, 'SATA III, 7200 rpm', 150, 145, 'Spinning platter', 0, '#1f5fa8', 7, 0, 0],
   ['ssd240', 'Kingston A400 240 GB', 240, 'SATA III', 500, 350, 'TLC', 80, '#b9bcc0', 13, 24, 0],
@@ -114,6 +118,8 @@ add('storage', ['id', 'name', 'gb', 'bus', 'rd', 'wr', 'nand', 'tbw', 'col', 'us
   ['u2-30', 'Solidigm D5-P5316 30.72 TB', 30720, 'PCIe 4.0 x4, U.2', 7000, 3600, 'Enterprise QLC', 0, '#6b3fa0', 1700, 2600, 5],
   ['u2-60', 'Solidigm D5-P5336 61.44 TB', 61440, 'PCIe 4.0 x4, U.2', 7000, 3000, 'Enterprise QLC', 65200, '#6b3fa0', 3700, 5200, 6],
 ]);
+// what kind of drive it is, and what it draws
+for (const p of Object.values(P)) if (p.kind === 'storage') Object.assign(p, { nvme: p.bus.startsWith('PCIe'), u2d: p.bus.includes('U.2'), hdd: p.rd < 300, dw: p.rd < 300 ? 7 : p.bus.includes('U.2') ? 13 : p.bus.startsWith('PCIe') ? 6 : 3 });
 // h = height in mm, cls: desktop sockets or server sockets, st = model shape, col = fan color, fc = fin color
 add('cooler', ['id', 'name', 'w', 'h', 'cls', 'rpm', 'dba', 'pipes', 'st', 'col', 'fc', 'used', 'neu', 'tier'], [
   ['stock', 'AMD Wraith Stealth', 70, 54, 'desktop', 2700, 28, 0, 'stock', '#1b1d21', '', 7, 15, 0],

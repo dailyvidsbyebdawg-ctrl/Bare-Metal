@@ -70,7 +70,20 @@ function loadPlan(m) {
 const jobEff = (m, k, id) => { const i = loadPlan(m).items.find(x => x.k === k && (k !== 'serve' || x.id === id)); return i ? i.eff : 0; };
 // before a run starts, estimate how much of the machine training would get next to its other jobs
 const trainEff = m => { if (S.run && m.jobs.train && running(m)) return jobEff(m, 'train'); const t = TRAIN_LOAD * trainPart(m) + loadPlan(m).items.reduce((a, i) => a + (i.k === 'serve' ? i.want : 0), 0); return t > 1 ? .94 / t : 1; };
-const partsOf = q => [q.case, q.board, q.cpu, q.cooler, ...q.ram, ...q.gpu, q.psu, q.storage, ...(q.fan || [])].filter(Boolean);
+// a PC has a first drive (storage) and any number of extra ones (drives), as long as the board has somewhere to plug them in
+const drivesOf = b => [b.storage, ...(b.drives || [])].filter(Boolean);
+// the parts of one kind in a build, and the same build with that list changed
+const inB = (b, k) => k === 'storage' ? drivesOf(b) : Array.isArray(b[k]) ? b[k] : b[k] ? [b[k]] : [], setB = (b, k, L) => k === 'storage' ? { storage: L[0] || null, drives: L.slice(1) } : { [k]: Array.isArray(b[k]) ? L : L[0] || null };
+const drvW = b => drivesOf(b).slice(1).reduce((a, x) => a + P[x.id].dw, 0), drvGb = b => drivesOf(b).reduce((a, x) => a + P[x.id].gb, 0), drvLike = (b, p) => drivesOf(b).filter(x => P[x.id].nvme === p.nvme);
+// how fast a PC can read what it's training on. The data fills your fastest drive first, and what doesn't fit is read from the next one at that drive's speed
+function feedOf(b) {
+  const L = drivesOf(b).map(x => P[x.id]).sort((a, b) => b.rd - a.rd); if (L.length < 2 || !S.run) return { rd: L[0].rd, p: L[0], spill: 0 };
+  let left = Math.min(S.run.d.tok * 4, 400000) / Math.max(1, trainers().ms.length), t = 0, all = left, last = L[0]; for (const p of L) { const n = Math.min(left, p.gb); if (n > 0) { t += n / p.rd; last = p; } left -= n; } if (left > 0) t += left / last.rd; return all > 0 ? { rd: all / t, p: last, spill: last !== L[0] ? 1 : 0 } : { rd: L[0].rd, p: L[0], spill: 0 };
+}
+// system memory: the fastest speed the board's CPUs are rated for, what the sticks really run at, and what that adds up to
+const memTop = bd => memo('mt' + bd.id, () => Math.min(bd.mtm || 9999, bd.mem.startsWith('DDR4') ? 3200 : 9999, Math.max(...Object.values(P).filter(p => p.kind === 'cpu' && p.socket === bd.socket).map(p => p.mts)))), memLock = bd => bd.mem.includes('RDIMM') || ['H110', 'B250', 'H310', 'B365', 'B460'].includes(bd.chip);
+const memRun = (bd, cpu, R) => { const s = Math.min(...R.map(r => P[r.id].mts)); return memLock(bd) ? Math.min(s, cpu ? Math.min(cpu.mts, memTop(bd)) : memTop(bd)) : s; }, memCh = (bd, cpu, n) => Math.min(bd.ch, cpu ? cpu.ch : bd.ch, n), CHN = n => ({ 1: 'Single', 2: 'Dual', 3: 'Triple', 4: 'Quad', 6: '6', 8: '8', 12: '12' }[n] || n) + (n > 4 ? ' channels' : ' channel'), gbs = v => `${v < 100 ? +v.toFixed(1) : Math.round(v)} GB/s`;
+const partsOf = q => [q.case, q.board, q.cpu, q.cooler, ...q.ram, ...q.gpu, q.psu, ...drivesOf(q), ...(q.fan || [])].filter(Boolean);
 /* ---------- airflow ---------- */
 // A case's own fans stay with it until you take them out. case.out lists the mounts you've emptied, and mt is the mount a fan of yours sits in
 const stockFans = b => { const o = b.case.out || []; return P[b.case.id].inc.map((s, i) => ({ uid: 'sf' + i, id: 'stk' + s + (String(b.case.id).startsWith('p400a') ? 'l' : ''), stk: i, wear: b.case.wear || 0 })).filter(x => !o.includes(x.stk)); };
@@ -116,7 +129,7 @@ function gpuTemp0(m, full) {
   return S.room + rat * load + (6 + (rise + hot + wear * 8 + m.dust * 12) * tuneOf(m).p * air * g.reduce((a, x) => a + (P[x.id].cool || 1), 0) / g.length * (1 + .05 * (g.length - 1))) * load + (S.catOn === m.id ? 2 : 0) - (S.crew && hasPerk('cable') ? 2 : 0);
 }
 const loadOf = m => loadPlan(m).load;
-function wattsDc(m, l = loadOf(m), lim = tuneOf(m).p) { const cpu = P[m.parts.cpu.id].tdp, g = m.parts.gpu.reduce((a, x) => a + P[x.id].tdp, 0); return 45 + cpu * (P[m.parts.cpu.id].ec ? .1 + .43 * l : .15 + .4 * l) + g * (.06 + .94 * l * lim) + m.parts.ram.length * 4 + (m.parts.fan || []).reduce((a, x) => a + P[x.id].rpm / 1000 * 1.2, 0); }
+function wattsDc(m, l = loadOf(m), lim = tuneOf(m).p) { const cpu = P[m.parts.cpu.id].tdp, g = m.parts.gpu.reduce((a, x) => a + P[x.id].tdp, 0); return 45 + cpu * (P[m.parts.cpu.id].ec ? .1 + .43 * l : .15 + .4 * l) + g * (.06 + .94 * l * lim) + m.parts.ram.length * 4 + drvW(m.parts) + (m.parts.fan || []).reduce((a, x) => a + P[x.id].rpm / 1000 * 1.2, 0); }
 function wattsOf(m, peak) {
   const l = peak ? 1 : loadOf(m), lim = peak ? Math.max(1, tuneOf(m).p) : tuneOf(m).p;
   if (m.sys) return P[m.sys].tdp * (.15 + .85 * l * lim);
@@ -126,7 +139,7 @@ function wattsOf(m, peak) {
 // rated efficiency is at half load. It sags a little when it's flat out and more when it's barely working
 const psuEff = (p, dc) => { const r = dc / p.w; return p.eff - (r > .5 ? .03 * ((r - .5) / .5) ** 2 : .022 * ((.5 - r) / .3) ** 2); };
 const psuLoad = m => m.sys ? 0 : wattsDc(m) / P[m.parts.psu.id].w;
-const peakDraw = parts => 60 + (parts.cpu ? P[parts.cpu.id].tdp : 0) + parts.gpu.reduce((a, x) => a + P[x.id].tdp, 0);
+const peakDraw = parts => 60 + drvW(parts) + (parts.cpu ? P[parts.cpu.id].tdp : 0) + parts.gpu.reduce((a, x) => a + P[x.id].tdp, 0);
 function throttle(m) { const t = gpuTemp(m); return t > 83 ? clamp(1 - (t - 83) * .035, .3, 1) : 1; }
 // answering people mostly means streaming the whole model out of memory for every word, so bandwidth counts most
 const srvSpeed = p => Math.pow(p.spd, .3) * Math.pow(p.bw / 192.2, .7);
@@ -167,8 +180,8 @@ function rawSpeed0(m) {
   let raw = 0, srv = 0, all = 0, f = 1; const notes = [];
   if (m.sys) { const p = P[m.sys]; raw = all = p.spd * vendor(p.brand); srv = srvSpeed(p) * vendor(p.brand); }
   else {
-    const g = m.parts.gpu, bd = P[m.parts.board.id], cpu = P[m.parts.cpu.id], st = P[m.parts.storage.id];
-    if (m.parts.storage.sick) { f *= 1 - .22 * m.parts.storage.sick.s; notes.push('The drive is retrying bad reads, so everything waits on it'); }
+    const g = m.parts.gpu, bd = P[m.parts.board.id], cpu = P[m.parts.cpu.id], st = feedOf(m.parts);
+    { const sk = Math.max(0, ...drivesOf(m.parts).map(x => x.sick ? x.sick.s : 0)); if (sk) f *= 1 - .22 * sk; if (sk) notes.push('A drive is retrying bad reads, so everything waits on it'); }
     const c = crewUp(m.parts), n = c.ix.length; raw = c.s; srv = c.srv; all = c.r;
     if (!has('rocm') && g.some(x => P[x.id].brand !== 'NVIDIA')) notes.push('AMD and Intel cards run at 60% speed until you research the ROCm port');
     if (c.cf < 1) notes.push(`CPU can’t feed the GPUs: ${cpu.ec ? `${cpu.pc} P-cores and ${cpu.ec} E-cores work like ${+cpu.fc.toFixed(1)} full ones` : `${cpu.cores} cores`} for ${n} card${n > 1 ? 's' : ''}, 3 each is the target`);
@@ -176,7 +189,7 @@ function rawSpeed0(m) {
     const ram = m.parts.ram.reduce((a, r) => a + P[r.id].gb, 0), ch = Math.min(bd.ch, cpu.ch);
     if (c.rf < 1) notes.push(`System RAM (${ram} GB) is below VRAM (${c.ix.reduce((a, i) => a + P[g[i].id].vram, 0)} GB): slow checkpoint loads`);
     if (m.parts.ram.length < Math.min(ch, 4)) { f *= .97; notes.push(`Only ${m.parts.ram.length} of ${ch} memory channels filled`); }
-    if (st.rd < 300 && raw > 2) { f *= .88; notes.push(`Hard drive reads at ${st.rd} MB/s, so the GPUs wait on data`); } else if (st.rd < 1000 && raw > 12) { f *= .93; notes.push(`SATA drive reads at ${st.rd} MB/s. NVMe would keep up`); }
+    if (st.rd < 300 && raw > 2) { f *= .88; notes.push(st.spill ? `Some of the training data sits on the slower ${st.p.hdd ? 'hard drive' : 'drive'}, so the GPUs wait on it` : `Hard drive reads at ${Math.round(st.rd)} MB/s, so the GPUs wait on data`); } else if (st.rd < 1000 && raw > 12) { f *= .93; notes.push(st.spill ? `Some of the training data sits on the slower ${st.p.hdd ? 'hard drive' : 'SATA drive'}. A bigger NVMe drive would keep up` : `SATA drive reads at ${Math.round(st.rd)} MB/s. NVMe would keep up`); }
     { const lf = c.lf; if (n > 1) { const L = linksOf(m.parts).filter((x, i) => c.ix.includes(i)), lo = L.reduce((a, x) => x.gb < a.gb ? x : a); if (lf < .93) notes.push(`${L.filter(x => x.gb === lo.gb).length > 1 ? 'Each card only gets' : 'One card only gets'} ${lo.l} PCIe lanes on this board, which costs ${Math.round((1 - lf) * 100)}% when they work together`); } }
   }
   f *= has('flash') ? 1.25 : 1;
@@ -189,7 +202,7 @@ function netEff(n) { if (n < 2) return 1; const e = NETS[S.net].eff; return has(
 function pool(ms, need, id) {
   const k = need === undefined ? 's' : 'srv', mem = need === undefined ? trainMem : vramOf, v = ms.map(m => machineSpeed(m)[k] * (id !== undefined ? jobEff(m, 'serve', id) : trainEff(m))), sum = v.reduce((a, x) => a + x, 0), solo = need !== undefined && ms.every(m => vramOf(m) >= need);
   return { n: ms.length, s: Math.max(0, ...v, sum * (solo ? 1 : netEff(ms.length))), vram: ms.reduce((a, m) => a + mem(m), 0),
-    gen: ms.length ? Math.min(...ms.map(genOf)) : 0, gb: ms.reduce((a, m) => a + (m.sys ? P[m.sys].gb : P[m.parts.storage.id].gb), 0) };
+    gen: ms.length ? Math.min(...ms.map(genOf)) : 0, gb: ms.reduce((a, m) => a + (m.sys ? P[m.sys].gb : drvGb(m.parts)), 0) };
 }
 
 /* ---------- compatibility ---------- */
@@ -204,12 +217,12 @@ function useTube(x, g) { if (x.id === 'packet') return; x.g = +Math.max(0, tubeL
 const cpuSlow = T => clamp(1 - Math.max(0, T - 90) * .011, .5, 1), cpuHot = m => cpuHeat(m, 1);
 const cpuTemp = (m, full) => Math.min(100, cpuHeat(m, full));
 function cpuHeat(m, full) { if (m.sys) return 0; const b = m.parts, c = P[b.cpu.id], l = full ? 1 : m.on ? .22 + .78 * loadOf(m) : 0; return (S.room + (b.cooler.sick ? 6 + 12 * b.cooler.sick.s : 0) + (5 + 7 * airOf(b) + c.tdp / P[b.cooler.id].w * 42 + (m.dust || 0) * 8 - timK(b) * (3 + c.tdp * .025)) * l); }
-const emptyBuild = () => ({ case: null, board: null, cpu: null, cooler: null, ram: [], gpu: [], psu: null, storage: null, fan: [] });
+const emptyBuild = () => ({ case: null, board: null, cpu: null, cooler: null, ram: [], gpu: [], psu: null, storage: null, drives: [], fan: [] });
 // returns '' when the part physically fits, otherwise the reason
 function fitError(b, it) {
   const p = P[it.id], c = b.case && P[b.case.id], bd = b.board && P[b.board.id], cpu = b.cpu && P[b.cpu.id];
   if (p.kind !== 'case' && !c) return 'Put a case on the bench first.';
-  if (['case', 'board', 'cpu', 'cooler', 'psu', 'storage'].includes(p.kind) && b[p.kind]) return `There’s already a ${KINDS[p.kind].toLowerCase()} in there. Tap it to take it out.`;
+  if (['case', 'board', 'cpu', 'cooler', 'psu'].includes(p.kind) && b[p.kind]) return `There’s already a ${KINDS[p.kind].toLowerCase()} in there. Tap it to take it out.`;
   if (['cpu', 'cooler', 'ram', 'gpu', 'storage'].includes(p.kind) && !bd) return 'That needs a motherboard to plug into.';
   switch (p.kind) {
     case 'fan': { if (!c.fx) return 'This chassis has its own wall of fans. Nothing to add.'; if (!fanSpots(b).free.length) return `All ${c.inc.length + c.fx} fan mounts are taken. Take a fan out first.`; return fanSpot(b, it) !== undefined ? '' : `This case takes fans up to ${c.fz} mm. This one is ${p.size} mm.`; }
@@ -222,6 +235,7 @@ function fitError(b, it) {
       return p.h <= c.ch ? '' : `Cooler is ${p.h} mm tall, the case clears ${c.ch} mm.`;
     }
     case 'ram': if (p.mem !== bd.mem) return `Board takes ${bd.mem}. This stick is ${p.mem}.`; if (b.ram.length >= bd.dimms) return `All ${bd.dimms} memory slots are full.`; return b.ram.reduce((a, x) => a + P[x.id].gb, p.gb) <= bd.maxram ? '' : `The board tops out at ${bd.maxram} GB.`;
+    case 'storage': { const n = drvLike(b, p).length; return n < (p.nvme ? bd.nv : bd.sata) ? '' : p.nvme ? bd.m2 + bd.u2 ? `${bd.nv > 1 ? `All ${bd.nv} NVMe slots are` : 'The one M.2 slot is'} full.` : 'This board has no M.2 slot, and the adapter card already holds one drive.' : `All ${bd.sata} SATA ports are taken.`; }
     case 'gpu': { const n = Math.min(bd.slots, c.gpus); if (b.gpu.length >= n) return bd.slots <= c.gpus ? `The board only has ${bd.slots} full-size slot${bd.slots > 1 ? 's' : ''}.` : `The case only has room for ${c.gpus} card${c.gpus > 1 ? 's' : ''}.`; return p.len <= c.len ? '' : `Card is ${p.len} mm long, the case clears ${c.len} mm.`; }
   }
   return '';
@@ -231,7 +245,7 @@ function missing(b) { return ['case', 'board', 'cpu', 'cooler', 'psu', 'storage'
 function post(b) {
   const miss = missing(b);
   if (miss.length) return { ok: false, led: '--', msg: `Not ready. Missing: ${miss.map(k => KINDS[k].toLowerCase()).join(', ')}.` };
-  const all = [b.psu, b.board, b.cpu, ...b.ram, ...b.gpu, b.storage, b.cooler, ...(b.fan || [])];
+  const all = [b.psu, b.board, b.cpu, ...b.ram, ...b.gpu, ...drivesOf(b), b.cooler, ...(b.fan || [])];
   const bad = all.find(x => x.dud || x.dead);
   if (bad) {
     bad.dead = true; bad.dud = false; delete bad.sick;
@@ -423,7 +437,7 @@ function planError(d, p) {
   if (!Object.values(d.mix).some(x => x > 0)) return 'Pick some training data.';
   for (const t in d.mix) if (d.mix[t] > 0 && !tokAvail(t)) return `You have no ${TYPES[t].toLowerCase()} data.`;
   if (mixInfo(d).ep > 6) return 'Not enough data: this plan repeats the same tokens more than 6 times.';
-  if (Math.min(mixInfo(d).gb, 400000) > p.gb) return `The dataset needs ${fmtGB(mixInfo(d).gb)} of storage, the training machines hold ${fmtGB(p.gb)}.`;
+  if (Math.min(mixInfo(d).gb, 400000) > p.gb) return `The dataset needs ${fmtGB(mixInfo(d).gb)} of storage, the training machines hold ${fmtGB(p.gb)}. Add another drive to one of them.`;
   return '';
 }
 const fmtGB = g => g >= 1000 ? `${(g / 1000).toFixed(g < 10000 ? 1 : 0)} TB` : `${g < 10 ? g.toFixed(1) : Math.round(g)} GB`;
@@ -548,7 +562,7 @@ function tickMachine(m, dt) {
   }
   if (m.sys) { if (m.sick) { m.sick.s += dt / m.sick.d; if (m.sick.s >= 1) { m.sick = null; m.broken = 'A module failed'; emit('bad', `${m.name} dropped offline. Service call needed.`, 'rig:' + m.id); } } else if (Math.random() < dt * (.0045 + (t > 88 ? .1 : 0))) { m.sick = { k: 'ecc', s: .02, d: rnd(3, 6), t: S.day }; emit('warn', `${m.name} is logging memory errors. Service it soon and it won’t go down.`, 'rig:' + m.id); } return; }
   const load = loadOf(m), flat = psuLoad(m) > .88;
-  for (const x of [...m.parts.gpu, m.parts.psu, m.parts.storage, ...m.parts.ram, m.parts.cooler]) {
+  for (const x of [...m.parts.gpu, m.parts.psu, ...drivesOf(m.parts), ...m.parts.ram, m.parts.cooler]) {
     x.wear = Math.min(1, x.wear + dt * .0012 * (flat && x === m.parts.psu ? 3 : 1));
     if (x.sick) { if (sickTick(m, x, dt, load, t)) return; continue; }
     const k = P[x.id].kind === 'gpu' ? 1 : .35;
@@ -594,7 +608,7 @@ function dawn() {
   S.today = 0; S.hype += (1 - S.hype) * .04; refreshListings();
   if (S.tech_staff) for (const m of S.machines) if (m.broken) {
     if (m.sys) { S.cash -= repairCost(m); m.broken = ''; }
-    else { let ok = true; for (const x of [...m.parts.gpu, m.parts.psu, m.parts.storage, ...m.parts.ram, m.parts.cooler]) if (x.dead) { const c = x.warranty > S.day ? 0 : P[x.id].neu || P[x.id].used * 1.2; if (S.cash > c) { S.cash -= c; x.dead = false; x.wear = .02; } else ok = false; } if (ok) { m.broken = ''; emit('info', `Your tech repaired ${m.name} overnight.`); } }
+    else { let ok = true; for (const x of [...m.parts.gpu, m.parts.psu, ...drivesOf(m.parts), ...m.parts.ram, m.parts.cooler]) if (x.dead) { const c = x.warranty > S.day ? 0 : P[x.id].neu || P[x.id].used * 1.2; if (S.cash > c) { S.cash -= c; x.dead = false; x.wear = .02; } else ok = false; } if (ok) { m.broken = ''; emit('info', `Your tech repaired ${m.name} overnight.`); } }
   }
   if (S.fx.suit && S.day > S.fx.suit) { S.fx.suit = 0; const f = Math.round(Math.max(200, S.cash * .18)); S.cash -= f; S.hype *= .85; emit('bad', `A publisher’s lawyers noticed the ebook torrent. You settle for $${f.toLocaleString()}.`); }
   if (S.tech_staff || (S.crew && crewOn('fix'))) for (const m of S.machines) for (const x of sickOf(m)) { if (x.sys) { if (S.cash > mendCost(x)) mendPart(m, x); continue; } const fixable = SICK[x.sick.k].fix && !x.sick.no; if (x.warranty > S.day) warrSwap(m, x); else if (fixable) mendPart(m, x); else if (x.sick.s > .45) { const c = P[x.id].neu || P[x.id].used * 1.2; if (S.cash > c * 3) { S.cash -= c; warrSwap(m, x); if (S.crew) clog(`Swapped the ${P[x.id].name} in ${m.name} before it died.`, (crewL('fix')[0] || {}).id); } } }
@@ -656,7 +670,7 @@ const gameGpu = p => p.passive ? 0 : p.tf * (GEFF[p.arch] || .6) / 4.375;
 const gameCpu = p => p.boost / 3.6 * (IPC[p.code] || .85) * [0, .4, .6, .75, 1, 1.08, 1.18][Math.min(6, p.pc)] * (p.pc >= 8 || p.ec >= 4 ? 1.05 : 1) * (/X3D/.test(p.name) ? 1.2 : 1);
 function deskSpecs() {
   const m = deskM(); if (!m || m.broken || m.crash > S.day) return null; const b = m.parts, best = b.gpu.map(x => P[x.id]).sort((a, c) => gameGpu(c) - gameGpu(a))[0], cpu = P[b.cpu.id];
-  return { gpu: best, cpu, g: gameGpu(best) * tuneOf(m).core, c: gameCpu(cpu) * (1 + .02 * timK(b)), ram: b.ram.reduce((a, x) => a + P[x.id].gb, 0), vram: best.vram, st: P[b.storage.id], cool: P[b.cooler.id], air: airOf(b), wear: b.gpu[0].wear, dual: b.ram.length > 1 };
+  return { gpu: best, cpu, g: gameGpu(best) * tuneOf(m).core, c: gameCpu(cpu) * (1 + .02 * timK(b)), ram: b.ram.reduce((a, x) => a + P[x.id].gb, 0), vram: best.vram, st: drivesOf(b).map(x => P[x.id]).sort((x, y) => y.rd - x.rd)[0], cool: P[b.cooler.id], air: airOf(b), wear: b.gpu[0].wear, dual: b.ram.length > 1 };
 }
 const PRE = { low: { name: 'Low', m: .45, v: .55, res: '720p' }, high: { name: 'High', m: 1, v: 1, res: '1080p' }, ultra: { name: 'Ultra', m: 2.1, v: 1.7, res: '1440p' } };
 // g, c = GPU and CPU work for 60 fps on High; v = VRAM on High; ram in GB
